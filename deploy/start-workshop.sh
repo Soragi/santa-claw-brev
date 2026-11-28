@@ -25,9 +25,12 @@ if [ -n "${SANTA_GB10_BOOT_STATE:-}" ]; then
 fi
 node "$SANTA_ROOT/deploy/check-gb10.mjs" --stage runtime
 if [ -n "${SANTA_GB10_BOOT_STATE:-}" ]; then
- # OpenShell and the sandbox can be ready before the host dashboard forward exists.
+ # The dashboard is optional for the Village. Native recovery can decline
+ # an existing listener even when the sandbox and its inference route work.
  echo 'Checking the OpenClaw dashboard forward.'
- nemoclaw "$SANTA_SANDBOX" recover
+ if ! timeout --kill-after=5s 30s nemoclaw "$SANTA_SANDBOX" recover; then
+  echo 'OpenClaw dashboard forward could not be confirmed. Starting the Village. Check the NemoClaw dashboard diagnostic above.' >&2
+ fi
 fi
 if [ ! -d node_modules ]; then npm ci --ignore-scripts; fi
 if [ ! -f dist/index.html ]; then npm run build; fi

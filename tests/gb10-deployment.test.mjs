@@ -81,17 +81,30 @@ test('GB10 startup recovers a missing dashboard forward even without the shutdow
     copyFileSync(new URL('../deploy/' + name, import.meta.url), path.join(deploy, name));
   }
   Object.assign(env, { SANTA_SANDBOX: 'santa-test', SANTA_DATA: path.join(dir, 'data'), SANTA_GB10_BOOT_STATE: dir });
-  stub('node', 'printf "node %s\\n" "${1##*/}" >> "$LOG"\n');
+  stub('node', 'printf "node %s\\n" "${1##*/}" >> "$LOG"\nif [[ "$1" = */check-gb10.mjs ]]; then exit "${RUNTIME_EXIT:-0}"; fi\n');
+  stub('timeout', '[[ "$1 $2" = "--kill-after=5s 30s" ]]\nshift 2\nexec "$@"\n');
   stub('nemoclaw', 'printf "nemoclaw %s\\n" "$*" >> "$LOG"\nexit "${RECOVERY_EXIT:-0}"\n');
   const managed = run(startup);
   assert.equal(managed.status, 0, managed.stderr);
   assert.equal(managed.calls, 'node check-gb10.mjs\nnemoclaw santa-test recover\nnode private-index.mjs\n');
 
-  env.RECOVERY_EXIT = '7';
+  env.RECOVERY_EXIT = '1';
+  const occupied = run(startup);
+  assert.equal(occupied.status, 0, occupied.stderr);
+  assert.match(occupied.stderr, /dashboard forward could not be confirmed/);
+  assert.equal(occupied.calls, managed.calls);
+
+  env.RECOVERY_EXIT = '124';
+  const timedOut = run(startup);
+  assert.equal(timedOut.status, 0, timedOut.stderr);
+  assert.equal(timedOut.calls, managed.calls);
+
+  env.RUNTIME_EXIT = '7';
   const failed = run(startup);
   assert.equal(failed.status, 7);
-  assert.doesNotMatch(failed.calls, /private-index/);
+  assert.doesNotMatch(failed.calls, /recover|private-index/);
 
+  delete env.RUNTIME_EXIT;
   delete env.SANTA_GB10_BOOT_STATE;
   const unmanaged = run(startup);
   assert.equal(unmanaged.status, 0, unmanaged.stderr);
