@@ -27,7 +27,9 @@ Paste this in the same terminal, then type **y** when asked to continue:
 bash install.sh
 ```
 
-The installer starts Qwen 3.8 27B NVFP4 at 64K context, sets up the sandbox, and starts Santa Claw. Wait for **Santa Claw is ready**.
+Enter your Spark password when setup asks for sudo. The installer starts Qwen 3.8 27B NVFP4 at 64K, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
+
+If you install over SSH, setup runs inside tmux and offers to install it if missing. If SSH drops, reconnect, go back to the repository, and run `bash install.sh` again to reattach to the same setup.
 
 <details>
 <summary>Optional: download Qwen before installing</summary>
@@ -72,7 +74,7 @@ On the Spark, open [Santa Claw Village](http://127.0.0.1:4310/santa/). Create a 
 <details>
 <summary>I'm using a browser on my laptop</summary>
 
-Run the printed SSH command in a **laptop terminal**. Replace the final `username@YOUR_SPARK` with your usual Spark SSH destination or SSH alias. Leave the tunnel open and open both printed links in your laptop browser.
+Open a new **laptop terminal** outside the Spark SSH session and run the printed SSH command there. Replace the final `username@YOUR_SPARK` with your usual Spark SSH destination or SSH alias. Leave the tunnel open and open both printed links in your laptop browser.
 
 </details>
 
@@ -83,7 +85,7 @@ On either path, OpenClaw and the Village start automatically after a normal Spar
 <details>
 <summary>Setup stopped or the village won't open</summary>
 
-- If you closed the terminal or the download failed, reopen a terminal on the Spark, run `cd "$HOME/santa-claw-brev"`, then retry the command that stopped.
+- If you get **Another Santa installer is already running** after an SSH reconnect, run `tmux attach -t santa-gb10-setup` on the Spark to view the existing setup. If setup has exited, rerun the original install command from the repository to resume.
 - If vLLM reports low GPU memory or repeatedly restarts, run `nvidia-smi` on the Spark. An existing model server or GPU application can consume the shared memory Qwen needs. Close workloads you own and no longer need, then rerun the installer. The 128 GB profile needs roughly 49 GiB available to CUDA at startup. [NVIDIA vLLM troubleshooting](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm)
 - If NVIDIA’s installer reports an unsafe npm directory, inspect the reported path with `namei -l`. If a reported directory is yours and is a real directory, remove group and world write access from that directory with `chmod go-w PATH`. [NVIDIA permission troubleshooting](https://github.com/NVIDIA/NemoClaw/blob/main/docs/reference/troubleshooting.mdx#permission-errors-during-installation)
 - On the 64 GB path, if NemoClaw is ready and Santa Claw reports a sandbox or model mismatch, use the sandbox name and exact model ID shown by `nemoclaw list` and `nemoclaw YOUR_SANDBOX status`.

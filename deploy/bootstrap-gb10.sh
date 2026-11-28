@@ -71,11 +71,11 @@ print_access_links(){
  if [[ "$dashboard_url" =~ ^http://(127\.0\.0\.1|localhost):([0-9]{1,5})(/[^[:space:]]*)?$ ]]; then
   dashboard_port="${BASH_REMATCH[2]}"
   printf 'OpenClaw Dashboard: %s\n' "$dashboard_url"
-  printf '\nFrom a laptop, forward both ports:\n  ssh -N -L 4310:127.0.0.1:4310 -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$dashboard_port" "$dashboard_port" "$(id -un)"
+  printf '\nOn your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L 4310:127.0.0.1:4310 -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$dashboard_port" "$dashboard_port" "$(id -un)"
   printf 'Then open the same two links on your laptop. Keep the dashboard link private.\n'
  else
   printf 'OpenClaw Dashboard: run nemoclaw %s dashboard-url --quiet to get your private link.\n' "$SANTA_NAME"
-  printf 'From a laptop, forward the Village port:\n  ssh -N -L 4310:127.0.0.1:4310 %s@YOUR_SPARK\n' "$(id -un)"
+  printf 'On your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L 4310:127.0.0.1:4310 %s@YOUR_SPARK\n' "$(id -un)"
  fi
 }
 if [ "$SANTA_MODE" = plan ]; then
@@ -117,6 +117,8 @@ fi
 . /etc/os-release
 [[ "${ID:-}" = ubuntu || "${ID_LIKE:-}" == *ubuntu* || "${ID_LIKE:-}" == *debian* ]] || fail 'Use the supported Ubuntu/DGX OS baseline.'
 systemctl --user show-environment >/dev/null 2>&1 || fail 'A working systemd user session is required. Log in normally as the workshop user, then retry.'
+. "$SANTA_CHECKOUT/deploy/gb10-install-session.sh"
+enter_gb10_install_session "${SANTA_ORIGINAL_ARGS[@]}"
 SANTA_UNIT="$HOME/.config/systemd/user/santa-claw-gb10.service"
 SANTA_RECEIPT="$SANTA_STATE_BASE/installation.json"
 SANTA_OWNED=0
@@ -183,13 +185,37 @@ command -v flock >/dev/null || fail 'Install util-linux first (flock is required
 mkdir -p "$SANTA_STATE_BASE" "$SANTA_DATA_BASE/toolchains"
 chmod 700 "$SANTA_STATE_BASE" "$SANTA_DATA_BASE"
 exec 9>"$SANTA_STATE_BASE/install.lock"
-flock -n 9 || fail 'Another Santa installer is already running.'
+flock -n 9 || fail 'Another Santa installer is already running. Reattach with tmux attach -t santa-gb10-setup if it started over SSH.'
 SANTA_TMP=''
-cleanup(){ if [ -n "$SANTA_TMP" ]; then rm -rf -- "$SANTA_TMP"; fi; flock -u 9 || true; }
+SANTA_SUDO_REFRESH=''
+stop_sudo_refresh(){
+ if [ -n "$SANTA_SUDO_REFRESH" ]; then
+  kill "$SANTA_SUDO_REFRESH" 2>/dev/null || true
+  wait "$SANTA_SUDO_REFRESH" 2>/dev/null || true
+ fi
+}
+cleanup(){
+ stop_sudo_refresh
+ if [ -n "$SANTA_TMP" ]; then rm -rf -- "$SANTA_TMP"; fi
+ flock -u 9 || true
+}
 trap cleanup EXIT
 # Refuse symlinked receipt/tool directories rather than following an unexpected target.
 [ ! -L "$SANTA_RECEIPT" ] && [ ! -L "$SANTA_NODE_ROOT" ] || fail 'Unexpected symlink in installer-owned paths.'
 record(){ python3 "$SANTA_CHECKOUT/deploy/install-receipt.py" write "$SANTA_RECEIPT" "$SANTA_CHECKOUT" "$SANTA_NAME" "$SANTA_REUSE" "$1"; }
+
+if [ "$SANTA_MODE" = install ]; then
+ echo 'Setup needs sudo to configure the system services. Enter your password now if prompted.'
+ sudo -v || fail 'Could not authorize sudo. Start setup in a terminal where you can enter your password.'
+ # Reuse the terminal's sudo timestamp during this install. The refresher never
+ # prompts, exits with the installer and does not inherit the installer lock.
+ (
+  while sleep 45 && kill -0 "$$" 2>/dev/null; do
+   sudo -n -v || exit
+  done
+ ) </dev/null >/dev/null 2>&1 9>&- &
+ SANTA_SUDO_REFRESH=$!
+fi
 
 SANTA_PACKAGES=()
 SANTA_REQUIRED_TOOLS=()
@@ -212,6 +238,7 @@ if ! docker info >/dev/null 2>&1; then
  if ! id -nG "$SANTA_LOGIN_USER" | tr ' ' '\n' | grep -qx docker; then sudo usermod -aG docker "$SANTA_LOGIN_USER"; fi
  # Activate the newly granted group only for this installer; quote every argument.
  printf -v SANTA_REEXEC '%q ' bash "$SANTA_CHECKOUT/install.sh" "${SANTA_ORIGINAL_ARGS[@]}" --yes
+ stop_sudo_refresh
  flock -u 9; exec 9>&-
  exec sg docker -c "$SANTA_REEXEC"
 fi

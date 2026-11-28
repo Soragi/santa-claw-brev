@@ -110,3 +110,38 @@ test('GB10 startup recovers a missing dashboard forward even without the shutdow
   assert.equal(unmanaged.status, 0, unmanaged.stderr);
   assert.doesNotMatch(unmanaged.calls, /recover/);
 });
+
+test('interactive Spark SSH setup uses a reattachable tmux session and preserves install arguments', t => {
+  const { dir, env, stub, run } = fixture(t);
+  stub('tmux', 'printf "%s\\n" "$@" >> "$LOG"\n');
+  Object.assign(env, { SSH_TTY: '/dev/pts/test', SANTA_TEST_CHECKOUT: path.join(dir, 'checkout with spaces') });
+  delete env.TMUX;
+  const command = 'source deploy/gb10-install-session.sh; SANTA_CHECKOUT=$SANTA_TEST_CHECKOUT; enter_gb10_install_session --sandbox santa-test --yes';
+  const runWithTerminal = extra => spawnSync('python3', ['-c', `
+import os, pty, subprocess, sys
+master, terminal = pty.openpty()
+try:
+    status = subprocess.run(["bash", "-c", sys.argv[1]], stdin=terminal,
+                            stdout=terminal, stderr=terminal, timeout=5).returncode
+finally:
+    os.close(terminal)
+    os.close(master)
+sys.exit(status)
+`, command], { env: { ...env, ...extra }, encoding: 'utf8', timeout: 6000 });
+  const log = env.LOG;
+
+  assert.equal(run('-c', command).calls, '', 'SSH without a terminal must stay non-interactive');
+  const ssh = runWithTerminal({});
+  assert.equal(ssh.status, 0, ssh.stderr);
+  const argv = readFileSync(log, 'utf8').trimEnd().split('\n');
+  assert.deepEqual(argv.slice(0, 6), ['new-session', '-A', '-s', 'santa-gb10-setup', '-c', env.SANTA_TEST_CHECKOUT]);
+  assert.deepEqual(argv.slice(-5), ['bash', path.join(env.SANTA_TEST_CHECKOUT, 'install.sh'), '--sandbox', 'santa-test', '--yes']);
+  assert.match(argv.join('\n'), /exec bash -i/);
+
+  writeFileSync(log, '');
+  assert.equal(runWithTerminal({ TMUX: 'existing-session' }).status, 0);
+  assert.equal(readFileSync(log, 'utf8'), '', 'install inside tmux must not create another session');
+
+  assert.equal(runWithTerminal({ SSH_TTY: '' }).status, 0);
+  assert.equal(readFileSync(log, 'utf8'), '', 'a local Spark terminal must run the installer directly');
+});
