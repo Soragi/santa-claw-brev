@@ -28,7 +28,8 @@ image=${model_spec[2]}
 context=${model_spec[3]}
 [[ "$repo" =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$ && "$revision" =~ ^[0-9a-f]{40}$ && "$image" =~ @sha256:[0-9a-f]{64}$ ]]
 cache="$HOME/.cache/huggingface"
-snapshot="hub/models--${repo//\//--}/snapshots/$revision"
+repo_cache="hub/models--${repo//\//--}"
+snapshot="$repo_cache/snapshots/$revision"
 owner_label=io.santa-claw.gb10.model-revision
 
 cached_weights_ready(){
@@ -73,12 +74,45 @@ prepare_model(){
   echo "Reusing the pinned $repo weights from $cache."
   return
  fi
- mkdir -p "$cache"
- echo "Downloading missing files for the pinned $repo snapshot."
- docker run --rm --pull=never --user "$(id -u):$(id -g)" -e HF_HOME=/cache \
-  -v "$cache:/cache" --entrypoint python3 "$image" \
-  -c 'import sys; from huggingface_hub import snapshot_download; snapshot_download(sys.argv[1], revision=sys.argv[2])' "$repo" "$revision"
- cached_weights_ready || { echo 'Santa Claw: The pinned Qwen snapshot is incomplete.' >&2; return 1; }
+ # Xet may leave reconstructed partials. HTTP resume needs a contiguous byte
+ # prefix, so keep legacy partials apart from downloads made by this installer.
+ local model_cache="$cache/$repo_cache" partial archive='' attempt status
+ mkdir -p "$model_cache"
+ if [ ! -f "$model_cache/.santa-claw-http-download-v1" ]; then
+  for partial in "$model_cache"/blobs/*.incomplete; do
+   [ -f "$partial" ] || continue
+   if [ -z "$archive" ]; then archive=$(mktemp -d "$model_cache/.xet-partials.XXXXXX"); fi
+   mv -- "$partial" "$archive/"
+  done
+  : > "$model_cache/.santa-claw-http-download-v1"
+  if [ -n "$archive" ]; then echo "Kept previous Xet partial files in $archive."; fi
+ fi
+ for attempt in 1 2 3; do
+  echo "Downloading missing files for $repo over HTTP (attempt $attempt of 3)."
+  if docker run --rm --pull=never --user "$(id -u):$(id -g)" -e HF_HOME=/cache \
+      -e HF_HUB_DISABLE_XET=1 -e HF_HUB_DOWNLOAD_TIMEOUT=60 -e HF_HUB_ETAG_TIMEOUT=30 \
+      -e HF_HUB_VERBOSITY=error -v "$cache:/cache" --entrypoint python3 "$image" \
+      -c 'import sys
+from huggingface_hub import snapshot_download
+
+try:
+    snapshot_download(sys.argv[1], revision=sys.argv[2], max_workers=2)
+except Exception as error:
+    # Error strings can contain signed CDN URLs. Keep the diagnostic concise.
+    response = getattr(error, "response", None)
+    status = f", HTTP {response.status_code}" if response is not None else ""
+    sys.exit(f"Hugging Face download failed ({type(error).__name__}{status}).")
+' "$repo" "$revision"; then
+   if cached_weights_ready; then return 0; fi
+   echo 'Santa Claw: The pinned Qwen snapshot is still incomplete.' >&2
+  else
+   status=$?
+   if [ "$status" -eq 130 ] || [ "$status" -eq 143 ]; then return "$status"; fi
+  fi
+  if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 5))"; fi
+ done
+ echo 'Santa Claw: Qwen download did not complete. Rerun bash install.sh to resume from the cache.' >&2
+ return 1
 }
 
 if [ "$mode" = --prefetch ]; then

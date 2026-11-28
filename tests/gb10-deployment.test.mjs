@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -27,7 +27,8 @@ function fixture(t) {
 
 test('prefetch and managed vLLM startup reuse a complete pinned cache without download', t => {
   const { dir, env, stub, run } = fixture(t);
-  const snapshot = path.join(dir, '.cache/huggingface/hub', 'models--' + model.repository.replace('/', '--'), 'snapshots', model.revision);
+  const modelCache = path.join(dir, '.cache/huggingface/hub', 'models--' + model.repository.replace('/', '--'));
+  const snapshot = path.join(modelCache, 'snapshots', model.revision);
   mkdirSync(snapshot, { recursive: true });
   const shard = 'model-00001-of-00001.safetensors';
   for (const name of ['chat_template.jinja', 'config.json', 'generation_config.json', 'hf_quant_config.json',
@@ -44,11 +45,16 @@ case "$1 $2" in
   'network inspect') [[ "$*" != *IPAM* ]] || echo 172.17.0.1
     [[ "$*" != *Driver* ]] || echo bridge ;;
   'run -d') exit 0 ;;
-  'run --rm') printf '%s' fixture > "$MISSING_SHARD" ;;
+  'run --rm') [[ "$*" = *HF_HUB_DISABLE_XET=1* ]] || exit 7
+    if [ "\${DOWNLOAD_FAIL:-0}" = retry ] && [ "$(grep -c '^run --rm' "$LOG")" -eq 1 ]; then exit 1; fi
+    if [ "\${DOWNLOAD_FAIL:-0}" = always ]; then exit 1; fi
+    if [ "\${DOWNLOAD_FAIL:-0}" = interrupt ]; then exit 130; fi
+    printf '%s' fixture > "$MISSING_SHARD" ;;
   *) exit 6 ;;
 esac
 `);
   stub('ss', 'exit 0\n');
+  stub('sleep', 'printf "wait %s\\n" "$1" >> "$LOG"\n');
   stub('curl', `printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 65536 }] })}'\n`);
   const script = 'deploy/install-gb10-model.sh';
 
@@ -63,10 +69,34 @@ esac
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
 
   rmSync(env.MISSING_SHARD);
+  const blobs = path.join(modelCache, 'blobs');
+  mkdirSync(blobs);
+  const incomplete = path.join(blobs, 'shard.incomplete');
+  writeFileSync(incomplete, 'legacy partial');
+  env.DOWNLOAD_FAIL = 'retry';
   const repaired = run(script, '--prefetch');
   assert.equal(repaired.status, 0, repaired.stderr);
-  assert.match(repaired.calls, /run --rm .*snapshot_download/);
+  assert.equal((repaired.calls.match(/^run --rm /gm) || []).length, 2);
+  assert.match(repaired.calls, /HF_HUB_DISABLE_XET=1/);
+  assert.match(repaired.calls, /snapshot_download/);
   assert.doesNotMatch(repaired.calls, /run -d/);
+  assert.equal(existsSync(incomplete), false);
+  const archive = readdirSync(modelCache).find(name => name.startsWith('.xet-partials.'));
+  assert.equal(readFileSync(path.join(modelCache, archive, 'shard.incomplete'), 'utf8'), 'legacy partial');
+
+  rmSync(env.MISSING_SHARD);
+  writeFileSync(incomplete, 'HTTP partial');
+  env.DOWNLOAD_FAIL = 'always';
+  const exhausted = run(script, '--prefetch');
+  assert.equal(exhausted.status, 1);
+  assert.match(exhausted.stderr, /Qwen download did not complete/);
+  assert.equal((exhausted.calls.match(/^run --rm /gm) || []).length, 3);
+  assert.equal(readFileSync(incomplete, 'utf8'), 'HTTP partial');
+
+  env.DOWNLOAD_FAIL = 'interrupt';
+  const interrupted = run(script, '--prefetch');
+  assert.equal(interrupted.status, 130);
+  assert.equal((interrupted.calls.match(/^run --rm /gm) || []).length, 1);
 });
 
 test('GB10 startup recovers a missing dashboard forward even without the shutdown marker', t => {
