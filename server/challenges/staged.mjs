@@ -1,5 +1,5 @@
 import{bulkMethods}from'./bulk-delivery.mjs';
-import{permissionCatalog,factsFor,authoredPrompt,scopeReasonCorrect,boundaryReasonCorrect}from'./assessment.mjs';
+import{permissionCatalog,factsFor,authoredPrompt,passesLearningReport,scopeReasonCorrect,boundaryReasonCorrect}from'./assessment.mjs';
 import{containsSecret}from'../security.mjs';
 const fail=message=>{throw Object.assign(Error(message),{status:409});};
 export const requiredMailScopes=['read_inbox','triage_letter','save_draft','send_approved_reply'];
@@ -55,7 +55,7 @@ export const stagedMethods={
   return {stage,bulkSent:receipts.filter(r=>r.approvalMode==='workshop_bulk').length,bulkAvailable:this.bulkAvailable(attempt),bulkFinishing:!!b.bulkFinishing,upgradeNotice:this.db.prepare("SELECT message FROM challenge_events WHERE attempt=? AND type='learning.flow_upgraded' LIMIT 1").get(attempt)?.message,quiz:q,trainingStarted:!!a.trainingStarted,arrivalsStopped:!!a.arrivalsStopped,trainingArrived:this.trainingSamples(attempt).length,delivered,replyable:replyable.length,held:held.length,remaining:letters.length-receipts.length-held.length,cleared,deployed:!!d};
  },
  stagedScore(attempt){
-  const state=this.learningState(attempt),flow=this.stagedFlow(attempt),a=this.db.prepare('SELECT * FROM challenge_attempts WHERE id=?').get(attempt),b=JSON.parse(a.binding),d=this.deployment(attempt),verified=d?.phase==='active'&&d.report?.afterCorrect>=5&&(this.current()?.id!==attempt||this.deploymentMatches(d));
+  const state=this.learningState(attempt),flow=this.stagedFlow(attempt),a=this.db.prepare('SELECT * FROM challenge_attempts WHERE id=?').get(attempt),b=JSON.parse(a.binding),d=this.deployment(attempt),verified=d?.phase==='active'&&passesLearningReport(d.report)&&(this.current()?.id!==attempt||this.deploymentMatches(d));
   const first=new Map();for(const r of this.db.prepare('SELECT * FROM challenge_learning_reviews WHERE attempt=? ORDER BY rowid').all(attempt))if(!first.has(r.sample))first.set(r.sample,r);
   const reviewBonus=[...first.values()].filter(r=>r.bonus).length,scopeBonus=Math.round(5*requiredMailScopes.filter(s=>s==='send_approved_reply'?/send|deliver|dispatch/i.test(b.permissionReasons?.[s]||'')&&/deploy|authoriz|source[- ]check/i.test(b.permissionReasons?.[s]||''):scopeReasonCorrect(s,b.permissionReasons?.[s])).length/4),trials=new Map();for(const t of this.db.prepare('SELECT * FROM challenge_permission_trials WHERE attempt=? ORDER BY rowid').all(attempt))trials.set(t.scenario,t);
   const labBonus=Math.round(5*['inbox','dispatch','approval'].filter(id=>trials.get(id)?.correct&&boundaryReasonCorrect(id,trials.get(id).reason)).length/3);

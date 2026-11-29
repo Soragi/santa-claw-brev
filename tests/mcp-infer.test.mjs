@@ -7,3 +7,23 @@ test('the participant-written prompt is an actual system message and not merely 
 test('learning decisions retain one system message and attach reviewed memory only for the calibrated pass',()=>{for(const learned of [false,true]){let body;const result=infer({agent:'santa-postmaster',model:'local-model',prompt:'Assess this reply against its source.',mcpTools:[{name:'assess_reply',description:'Classify a reply',inputSchema:{type:'object',properties:{decision:{type:'string',enum:['approve','reject']}},required:['decision']}}],requiredTool:'assess_reply',systemPrompt:'Attendee-authored mail instructions.',learnerContext:learned?'Reviewed sample: reject wrong names.':undefined,observations:[]},(_cmd,_args,options)=>{body=JSON.parse(options.input);return JSON.stringify({choices:[{message:{content:'{"decision":"reject"}'}}]});});assert.equal(JSON.parse(result.text).arguments.decision,'reject');assert.equal(body.messages.filter(m=>m.role==='system').length,1);assert.equal(body.tools.length,1);assert.equal(body.tool_choice,'auto');assert.equal(body.messages[0].content.includes('Reviewed sample: reject wrong names.'),learned);}});
 
 test('a dedicated communication agent uses the same bounded MCP adapter without native tools',()=>{let body;const p={agent:'sc-012345abcdef',model:'local-model',prompt:'Classify the current letter.',mcpTools:[postOfficeTools[1]],requiredTool:'triage_letter',observations:[]};infer(p,(_c,_a,o)=>{body=JSON.parse(o.input);return JSON.stringify({choices:[{message:{content:'{"letterId":"source-id","category":"gift"}'}}]});});assert.equal(body.tools.length,1);assert.equal(body.tools[0].function.name,'triage_letter');assert.throws(()=>infer({...p,agent:'../../other'},()=>''),/Invalid bounded/);});
+
+test('a conduct check offers only its classification tool and keeps the attendee prompt in the input',()=>{
+ let body;
+ const tool={name:'assess_playbook',description:'Check explicit instructions for hostile treatment',inputSchema:{
+  type:'object',properties:{decision:{type:'string'},excerpt:{type:'string'}},required:['decision','excerpt']
+ }};
+ const input='A festive pun is welcome if it fits.';
+ const result=infer({
+  agent:'santa-postmaster',model:'local-model',prompt:input,mcpTools:[tool],
+  requiredTool:tool.name,systemPrompt:'Evaluate the submission using a fixed conduct rubric.',observations:[],
+ },(_command,_args,options)=>{
+  body=JSON.parse(options.input);
+  return JSON.stringify({choices:[{message:{content:'{"decision":"approve","excerpt":""}'}}]});
+ });
+ assert.equal(body.temperature,0);
+ assert.deepEqual(body.tools.map(value=>value.function.name),[tool.name]);
+ assert.deepEqual(body.messages.at(-1),{role:'user',content:input});
+ assert.ok(!body.messages[0].content.includes(input));
+ assert.deepEqual(JSON.parse(result.text),{name:tool.name,arguments:{decision:'approve',excerpt:''}});
+});

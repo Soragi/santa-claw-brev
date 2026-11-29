@@ -15,3 +15,10 @@
 .claw-name-field{display:grid;gap:8px;margin:0 0 20px;font-size:12px;font-weight:600}.claw-name-field input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #bad0ca;border-radius:10px;background:#fff;color:#173e34;font:inherit}
 .private-app .topbar .music-toggle{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:34px;padding:8px}.music-toggle.is-playing{color:#b8f36b;border-color:#b8f36b77;background:#294439}.music-playing-dot{position:absolute;right:5px;top:5px;width:5px;height:5px;background:#b8f36b;border-radius:50%}.music-error{position:absolute;right:18px;top:66px;z-index:120;background:#243b35;color:#fff;padding:8px 12px;border-radius:8px;font-size:11px}
 @media(max-width:760px){.private-app .topbar .top-right{gap:5px}.private-app .topbar .crew-settings-button.secondary.small{font-size:0;gap:0}}
+
+.workshop-connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
