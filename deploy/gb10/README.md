@@ -101,6 +101,23 @@ All three challenges passed on a 128 GB Spark running the pinned Qwen 3.6 NVFP4 
 - **Grinch containment** confirmed all three OpenShell blocks, rejected Grinch Mail, approved the exact Gift Shop request, and packed five presents.
 - **Gift Scanner** passed the vision probe and loaded five gifts. The model labeled four of five sample images correctly. The confirmation step let the tester correct the fifth label before wrapping.
 
+## Remove or reinstall Santa Claw
+
+From the installed checkout on your Spark, preview the cleanup, then run it:
+
+```bash
+bash deploy/gb10/cleanup.sh --dry-run
+bash deploy/gb10/cleanup.sh
+```
+
+Type `DELETE` to confirm. Cleanup removes the Village service, its saved agents and challenge progress, and the Gift Shop container. Export any Claws you want to keep first. The checkout, Qwen servers and weights, and native NemoClaw sandboxes stay on the Spark.
+
+For a reinstall with the existing local sandbox, use `nemoclaw list` to find its name, start it if stopped, then run `bash install.sh --reuse-existing --manage-reboots --sandbox NAME` with that name.
+
+To also remove the Santa-managed Qwen 3.6 and 3.8 servers and their downloaded weights, use `bash deploy/gb10/cleanup.sh --purge-models`. Add `--dry-run` to preview it. A retained sandbox using a removed server will need local inference set up again.
+
+For a full native reset on a dedicated Spark, use [NemoClaw's separate uninstall command](https://docs.nvidia.com/nemoclaw/user-guide/openclaw/manage-sandboxes/operate-sandboxes/uninstall-nemoclaw) before following the fresh-install steps again. Review the sandboxes first because that command can remove other native work.
+
 ## After a reboot
 
 On either path, OpenClaw and the Village start automatically after a normal Spark reboot. Give Qwen several minutes to load, then reopen the links. Startup also checks and restores the OpenClaw dashboard forward. If you use a laptop, reconnect the SSH tunnel.
