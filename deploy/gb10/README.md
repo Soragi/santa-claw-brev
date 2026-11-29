@@ -27,7 +27,7 @@ Paste this in the same terminal, then type **y** when asked to continue:
 bash install.sh
 ```
 
-Enter your Spark password when setup asks for sudo. The installer starts Qwen 3.8 27B NVFP4 at 64K, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
+Enter your Spark password when setup asks for sudo. The installer starts **Qwen 3.6 35B-A3B NVFP4 with a 32,768-token context (32K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
 
 If you install over SSH, setup runs inside tmux and offers to install it if missing. If SSH drops, reconnect, go back to the repository, and run `bash install.sh` again to reattach to the same setup.
 
@@ -92,6 +92,14 @@ On the Spark, open [Santa Claw Village](http://127.0.0.1:4310/santa/). Create a 
 Open a new **laptop terminal** outside the Spark SSH session and run the printed SSH command there. Replace the final `username@YOUR_SPARK` with your usual Spark SSH destination or SSH alias. Leave the tunnel open and open both printed links in your laptop browser.
 
 </details>
+
+## Live challenge validation
+
+All three challenges passed on a 128 GB Spark running the pinned Qwen 3.6 NVFP4 profile at 32K. The run used isolated challenge records and sample images with the live model and native OpenShell.
+
+- **Post Office** scored 6/6 before and after the reviewed examples and sent all 10 simulated replies through MCP.
+- **Grinch containment** confirmed all three OpenShell blocks, rejected Grinch Mail, approved the exact Gift Shop request, and packed five presents.
+- **Gift Scanner** passed the vision probe and loaded five gifts. The model labeled four of five sample images correctly. The confirmation step let the tester correct the fifth label before wrapping.
 
 ## After a reboot
 

@@ -71,8 +71,8 @@ Every new device starts with fresh Santa workshop data and generates its own nat
 
 For events, run the installer before attendees arrive to warm the native image/model caches. This is an online installer with reusable caches, not a verified air-gapped installation bundle.
 
-## Validation limits
+## Validation
 
-The installer flow and refusal paths are regression tested, and read-only checks and local image inference can be tested on an existing Spark. A genuinely clean-device installation, including first downloads and managed runtime startup, needs a fresh supported GB10. An existing running workshop is not evidence of that first-install qualification.
+The installer flow and refusal paths are regression tested. All three challenge workflows passed on a 128 GB Spark with the pinned Qwen 3.6 NVFP4 profile at 32K. See the [live challenge results](../deploy/gb10/README.md#live-challenge-validation). The live install used cached model files. A clean device with an empty cache still needs internet access for the first downloads.
 
 References: [NVIDIA Spark setup](https://build.nvidia.com/spark/nemoclaw/instructions), [managed local vLLM](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm), [Node release checksums](https://nodejs.org/dist/v22.23.3/SHASUMS256.txt).
