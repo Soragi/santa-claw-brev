@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 checkout=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-name=santa-claw-qwen38
+name=santa-claw-qwen36
 mode=${1:-start}
 [[ $# -le 1 && ( "$mode" = start || "$mode" = --prefetch ) ]] || {
  echo 'Usage: install-gb10-model.sh [--prefetch]' >&2
@@ -50,9 +50,7 @@ try:
         "config.json",
         "generation_config.json",
         "hf_quant_config.json",
-        "merges.txt",
         "preprocessor_config.json",
-        "processor_config.json",
         "tokenizer.json",
         "tokenizer_config.json",
         "video_preprocessor_config.json",

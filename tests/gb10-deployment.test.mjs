@@ -32,7 +32,7 @@ test('prefetch and managed vLLM startup reuse a complete pinned cache without do
   mkdirSync(snapshot, { recursive: true });
   const shard = 'model-00001-of-00001.safetensors';
   for (const name of ['chat_template.jinja', 'config.json', 'generation_config.json', 'hf_quant_config.json',
-    'merges.txt', 'preprocessor_config.json', 'processor_config.json', 'tokenizer.json',
+    'preprocessor_config.json', 'tokenizer.json',
     'tokenizer_config.json', 'video_preprocessor_config.json', 'vocab.json', shard]) {
     writeFileSync(path.join(snapshot, name), 'fixture');
   }
@@ -53,9 +53,9 @@ case "$1 $2" in
   *) exit 6 ;;
 esac
 `);
-  stub('ss', 'exit 0\n');
+  stub('ss', 'if [[ "${PORT_OCCUPIED:-0}" = 1 ]]; then echo LISTEN; fi\n');
   stub('sleep', 'printf "wait %s\\n" "$1" >> "$LOG"\n');
-  stub('curl', `printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 65536 }] })}'\n`);
+  stub('curl', `printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 32768 }] })}'\n`);
   const script = 'deploy/install-gb10-model.sh';
 
   const staged = run(script, '--prefetch');
@@ -65,8 +65,15 @@ esac
 
   const installed = run(script);
   assert.equal(installed.status, 0, installed.stderr);
-  assert.match(installed.calls, /run -d .*--pull=never.*--max-model-len 65536/);
+  assert.match(installed.calls, /run -d .*--pull=never.*--max-model-len 32768/);
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
+
+  env.PORT_OCCUPIED = '1';
+  const existingServer = run(script);
+  assert.equal(existingServer.status, 1);
+  assert.match(existingServer.stderr, /port 8000 is already in use/);
+  assert.doesNotMatch(existingServer.calls, /run |pull|start |stop /);
+  delete env.PORT_OCCUPIED;
 
   rmSync(env.MISSING_SHARD);
   const blobs = path.join(modelCache, 'blobs');
