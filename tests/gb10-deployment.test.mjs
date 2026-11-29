@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,13 +32,18 @@ test('prefetch and managed vLLM startup reuse a complete pinned cache without do
   const snapshot = path.join(modelCache, 'snapshots', model.revision);
   mkdirSync(snapshot, { recursive: true });
   const shard = 'model-00001-of-00001.safetensors';
-  for (const name of ['chat_template.jinja', 'config.json', 'generation_config.json', 'hf_quant_config.json',
-    'preprocessor_config.json', 'tokenizer.json',
-    'tokenizer_config.json', 'video_preprocessor_config.json', 'vocab.json', shard]) {
-    writeFileSync(path.join(snapshot, name), 'fixture');
+  const oid = createHash('sha256').update('fixture').digest('hex');
+  writeFileSync(path.join(snapshot, shard), 'fixture');
+  mkdirSync(path.join(dir, 'config'));
+  mkdirSync(path.join(dir, 'deploy'));
+  copyFileSync(new URL('../config/installer.json', import.meta.url), path.join(dir, 'config/installer.json'));
+  for (const script of ['install-gb10-model.sh', 'download-gb10-model.py']) {
+    copyFileSync(new URL('../deploy/' + script, import.meta.url), path.join(dir, 'deploy', script));
   }
-  writeFileSync(path.join(snapshot, 'model.safetensors.index.json'), JSON.stringify({ weight_map: { weight: shard } }));
-  Object.assign(env, { HOME: dir, MISSING_SHARD: path.join(snapshot, shard) });
+  writeFileSync(path.join(dir, 'config/gb10-model-files.json'), JSON.stringify({
+    repository: model.repository, revision: model.revision, files: { [shard]: { size: 7, oid } }
+  }));
+  Object.assign(env, { HOME: dir });
   stub('docker', `printf '%s\\n' "$*" >> "$LOG"
 case "$1 $2" in
   'image inspect') exit 0 ;;
@@ -56,18 +62,20 @@ case "$1 $2" in
   'network inspect') [[ "$*" != *IPAM* ]] || echo 172.17.0.1
     [[ "$*" != *Driver* ]] || echo bridge ;;
   'run -d') exit 0 ;;
-  'run --rm') [[ "$*" = *HF_HUB_DISABLE_XET=1* ]] || exit 7
-    if [ "\${DOWNLOAD_FAIL:-0}" = retry ] && [ "$(grep -c '^run --rm' "$LOG")" -eq 1 ]; then exit 1; fi
-    if [ "\${DOWNLOAD_FAIL:-0}" = always ]; then exit 1; fi
-    if [ "\${DOWNLOAD_FAIL:-0}" = interrupt ]; then exit 130; fi
-    printf '%s' fixture > "$MISSING_SHARD" ;;
   *) exit 6 ;;
 esac
 `);
   stub('ss', 'if [[ "${PORT_OCCUPIED:-0}" = 1 ]]; then echo LISTEN; fi\n');
-  stub('sleep', 'printf "wait %s\\n" "$1" >> "$LOG"\n');
-  stub('curl', `printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 32768 }] })}'\n`);
-  const script = 'deploy/install-gb10-model.sh';
+  stub('curl', `if [[ "$*" = *'/v1/models'* ]]; then
+  printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 32768 }] })}'
+  exit
+fi
+printf 'curl %s\\n' "$*" >> "$LOG"
+while [[ "$1" != --output ]]; do shift; done
+printf '%s' fixture > "$2"
+printf '200'
+`);
+  const script = path.join(dir, 'deploy/install-gb10-model.sh');
 
   const staged = run(script, '--prefetch');
   assert.equal(staged.status, 0, staged.stderr);
@@ -108,35 +116,77 @@ esac
   assert.doesNotMatch(existingServer.calls, /run |pull|start |stop /);
   delete env.PORT_OCCUPIED;
 
-  rmSync(env.MISSING_SHARD);
+  writeFileSync(path.join(snapshot, shard), 'short');
   const blobs = path.join(modelCache, 'blobs');
   mkdirSync(blobs);
-  const incomplete = path.join(blobs, 'shard.incomplete');
+  const incomplete = path.join(blobs, oid + '.incomplete');
   writeFileSync(incomplete, 'legacy partial');
-  env.DOWNLOAD_FAIL = 'retry';
   const repaired = run(script, '--prefetch');
   assert.equal(repaired.status, 0, repaired.stderr);
-  assert.equal((repaired.calls.match(/^run --rm /gm) || []).length, 2);
-  assert.match(repaired.calls, /HF_HUB_DISABLE_XET=1/);
-  assert.match(repaired.calls, /snapshot_download/);
-  assert.doesNotMatch(repaired.calls, /run -d/);
+  assert.match(repaired.calls, /curl .*--continue-at - .*huggingface\.co/);
+  assert.doesNotMatch(repaired.calls, /run -d|run --rm/);
+  assert.equal(readFileSync(path.join(snapshot, shard), 'utf8'), 'fixture');
   assert.equal(existsSync(incomplete), false);
   const archive = readdirSync(modelCache).find(name => name.startsWith('.xet-partials.'));
-  assert.equal(readFileSync(path.join(modelCache, archive, 'shard.incomplete'), 'utf8'), 'legacy partial');
+  assert.equal(readFileSync(path.join(modelCache, archive, oid + '.incomplete'), 'utf8'), 'legacy partial');
+});
 
-  rmSync(env.MISSING_SHARD);
-  writeFileSync(incomplete, 'HTTP partial');
-  env.DOWNLOAD_FAIL = 'always';
-  const exhausted = run(script, '--prefetch');
-  assert.equal(exhausted.status, 1);
-  assert.match(exhausted.stderr, /Qwen download did not complete/);
-  assert.equal((exhausted.calls.match(/^run --rm /gm) || []).length, 3);
-  assert.equal(readFileSync(incomplete, 'utf8'), 'HTTP partial');
+test('Qwen download resumes saved bytes through an outage and rejects an invalid complete file', () => {
+  const python = `
+import hashlib, runpy, tempfile
+from pathlib import Path
 
-  env.DOWNLOAD_FAIL = 'interrupt';
-  const interrupted = run(script, '--prefetch');
-  assert.equal(interrupted.status, 130);
-  assert.equal((interrupted.calls.match(/^run --rm /gm) || []).length, 1);
+download = runpy.run_path('deploy/download-gb10-model.py')['download_file']
+body = b'pinned model bytes'
+entry = {'size': len(body), 'oid': hashlib.sha256(body).hexdigest()}
+
+with tempfile.TemporaryDirectory() as work:
+    partial = Path(work) / 'shard.incomplete'
+    final = Path(work) / 'shard'
+    partial.write_bytes(body[:5])
+    attempts, waits = [], []
+
+    def recover(url, output, name, size):
+        offset = output.stat().st_size
+        attempts.append(offset)
+        if len(attempts) == 1:
+            return 6, '000'  # DNS interruption
+        if len(attempts) == 2:
+            with output.open('ab') as stream:
+                stream.write(body[offset:9])
+            return 18, '206'  # connection dropped after additional bytes
+        with output.open('ab') as stream:
+            stream.write(body[offset:])
+        return 0, '206'
+
+    download('https://example.test', partial, final, 'shard', entry, transfer=recover, pause=waits.append)
+    assert attempts == [5, 5, 9], attempts
+    assert waits == [5, 5], waits
+    assert final.read_bytes() == body and not partial.exists()
+
+    final.unlink()
+    partial.write_bytes(b'!' * len(body))
+    try:
+        download('https://example.test', partial, final, 'shard', entry, transfer=recover, pause=waits.append)
+    except ValueError as error:
+        assert 'Checksum mismatch' in str(error)
+    else:
+        raise AssertionError('corrupt data accepted')
+    assert not final.exists() and not partial.exists()
+
+    partial.write_bytes(body[:5])
+    waits.clear()
+    try:
+        download('https://example.test', partial, final, 'shard', entry,
+                 transfer=lambda *_: (6, '000'), pause=waits.append)
+    except ValueError as error:
+        assert 'stopped at 5' in str(error)
+    else:
+        raise AssertionError('permanent outage did not fail')
+    assert len(waits) == 7 and partial.read_bytes() == body[:5]
+`;
+  const result = spawnSync('python3', ['-c', python], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test('GB10 startup recovers a missing dashboard forward even without the shutdown marker', t => {

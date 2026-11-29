@@ -218,9 +218,9 @@ if [ "$SANTA_MODE" = install ]; then
 fi
 
 SANTA_PACKAGES=()
-SANTA_REQUIRED_TOOLS=()
+SANTA_REQUIRED_TOOLS=('curl:curl')
 if [ "$SANTA_MODE" = install ]; then
- SANTA_REQUIRED_TOOLS=('curl:curl' 'git:git' 'tar:tar' 'xz:xz-utils' 'make:build-essential' 'g++:build-essential' 'ss:iproute2')
+ SANTA_REQUIRED_TOOLS+=('git:git' 'tar:tar' 'xz:xz-utils' 'make:build-essential' 'g++:build-essential' 'ss:iproute2')
 fi
 for pair in "${SANTA_REQUIRED_TOOLS[@]}"; do
  SANTA_CMD="${pair%%:*}"; command -v "$SANTA_CMD" >/dev/null || SANTA_PACKAGES+=("${pair#*:}")

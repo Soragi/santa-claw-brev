@@ -32,35 +32,8 @@ repo_cache="hub/models--${repo//\//--}"
 snapshot="$repo_cache/snapshots/$revision"
 owner_label=io.santa-claw.gb10.model-revision
 
-cached_weights_ready(){
- python3 - "$cache/$snapshot" <<'CACHE'
-import json
-import sys
-from pathlib import Path
-
-snapshot = Path(sys.argv[1])
-try:
-    index = json.loads((snapshot / "model.safetensors.index.json").read_text())
-    shards = set(index["weight_map"].values())
-    if not shards or any(Path(name).name != name or not name.endswith(".safetensors") for name in shards):
-        raise ValueError("Invalid weight map")
-    files = shards | {
-        "model.safetensors.index.json",
-        "chat_template.jinja",
-        "config.json",
-        "generation_config.json",
-        "hf_quant_config.json",
-        "preprocessor_config.json",
-        "tokenizer.json",
-        "tokenizer_config.json",
-        "video_preprocessor_config.json",
-        "vocab.json",
-    }
-    sys.exit(not all((snapshot / name).is_file() and (snapshot / name).stat().st_size > 0 for name in files))
-except (OSError, ValueError, KeyError, AttributeError, TypeError):
-    sys.exit(1)
-CACHE
-}
+download=(python3 "$checkout/deploy/download-gb10-model.py" "$checkout/config/gb10-model-files.json"
+ "$repo" "$revision" "$cache/hub")
 
 prepare_model(){
  if docker image inspect "$image" >/dev/null 2>&1; then
@@ -68,13 +41,13 @@ prepare_model(){
  else
   docker pull "$image"
  fi
- if cached_weights_ready; then
+ if "${download[@]}" --check; then
   echo "Reusing the pinned $repo weights from $cache."
   return
  fi
  # Xet may leave reconstructed partials. HTTP resume needs a contiguous byte
  # prefix, so keep legacy partials apart from downloads made by this installer.
- local model_cache="$cache/$repo_cache" partial archive='' attempt status
+ local model_cache="$cache/$repo_cache" partial archive=''
  mkdir -p "$model_cache"
  if [ ! -f "$model_cache/.santa-claw-http-download-v1" ]; then
   for partial in "$model_cache"/blobs/*.incomplete; do
@@ -85,32 +58,8 @@ prepare_model(){
   : > "$model_cache/.santa-claw-http-download-v1"
   if [ -n "$archive" ]; then echo "Kept previous Xet partial files in $archive."; fi
  fi
- for attempt in 1 2 3; do
-  echo "Downloading missing files for $repo over HTTP (attempt $attempt of 3)."
-  if docker run --rm --pull=never --user "$(id -u):$(id -g)" -e HF_HOME=/cache \
-      -e HF_HUB_DISABLE_XET=1 -e HF_HUB_DOWNLOAD_TIMEOUT=60 -e HF_HUB_ETAG_TIMEOUT=30 \
-      -e HF_HUB_VERBOSITY=error -v "$cache:/cache" --entrypoint python3 "$image" \
-      -c 'import sys
-from huggingface_hub import snapshot_download
-
-try:
-    snapshot_download(sys.argv[1], revision=sys.argv[2], max_workers=2)
-except Exception as error:
-    # Error strings can contain signed CDN URLs. Keep the diagnostic concise.
-    response = getattr(error, "response", None)
-    status = f", HTTP {response.status_code}" if response is not None else ""
-    sys.exit(f"Hugging Face download failed ({type(error).__name__}{status}).")
-' "$repo" "$revision"; then
-   if cached_weights_ready; then return 0; fi
-   echo 'Santa Claw: The pinned Qwen snapshot is still incomplete.' >&2
-  else
-   status=$?
-   if [ "$status" -eq 130 ] || [ "$status" -eq 143 ]; then return "$status"; fi
-  fi
-  if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 5))"; fi
- done
- echo 'Santa Claw: Qwen download did not complete. Rerun bash install.sh to resume from the cache.' >&2
- return 1
+ echo "Downloading missing files for $repo over HTTP. Transfers resume by file."
+ "${download[@]}"
 }
 
 if [ "$mode" = --prefetch ]; then
