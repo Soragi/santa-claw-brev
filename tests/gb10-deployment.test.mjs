@@ -41,7 +41,18 @@ test('prefetch and managed vLLM startup reuse a complete pinned cache without do
   stub('docker', `printf '%s\\n' "$*" >> "$LOG"
 case "$1 $2" in
   'image inspect') exit 0 ;;
-  'container inspect') exit 1 ;;
+  'container inspect') [[ -n "\${MODEL_CONTAINER_MODE:-}" ]] || exit 1; echo 'owned-container' ;;
+  'inspect --format') case "$3" in
+    *Config.Labels*) [[ "$MODEL_CONTAINER_MODE" != unowned ]] || { echo 'different-image'; exit 0; }
+      printf '%s\\n' "${model.revision} ${model.image}" ;;
+    *Config.Cmd*) case "$MODEL_CONTAINER_MODE" in
+      legacy) echo '/root/.cache/huggingface/hub/models--${model.repository.replace('/', '--')}/snapshots/${model.revision}' ;;
+      working) echo '/usr/local/bin/vllm' ;;
+      *) echo 'custom-command' ;;
+    esac ;;
+    *) exit 6 ;;
+  esac ;;
+  'rm -f'|'start owned-container') [[ "$MODEL_CONTAINER_MODE" != unowned ]] ;;
   'network inspect') [[ "$*" != *IPAM* ]] || echo 172.17.0.1
     [[ "$*" != *Driver* ]] || echo bridge ;;
   'run -d') exit 0 ;;
@@ -65,8 +76,30 @@ esac
 
   const installed = run(script);
   assert.equal(installed.status, 0, installed.stderr);
-  assert.match(installed.calls, /run -d .*--pull=never.*--max-model-len 32768/);
+  assert.match(installed.calls, /run -d .*--pull=never.*\/usr\/local\/bin\/vllm serve .*--max-model-len 32768/);
+  assert.match(installed.calls, /--quantization modelopt .*--attention-backend flashinfer --moe-backend marlin/);
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
+
+  env.MODEL_CONTAINER_MODE = 'legacy';
+  const replacement = run(script);
+  assert.equal(replacement.status, 0, replacement.stderr);
+  assert.match(replacement.calls, /rm -f owned-container\n[\s\S]*run -d .*\/usr\/local\/bin\/vllm serve/);
+  assert.doesNotMatch(replacement.calls, /(^|\n)pull |run --rm/);
+
+  env.MODEL_CONTAINER_MODE = 'working';
+  const existing = run(script);
+  assert.equal(existing.status, 0, existing.stderr);
+  assert.match(existing.calls, /start owned-container/);
+  assert.doesNotMatch(existing.calls, /rm -f|run -d/);
+
+  for (const mode of ['unowned', 'custom']) {
+    env.MODEL_CONTAINER_MODE = mode;
+    const unrelated = run(script);
+    assert.equal(unrelated.status, 1);
+    assert.match(unrelated.stderr, /configuration was preserved/);
+    assert.doesNotMatch(unrelated.calls, /rm -f|run -d|start /);
+  }
+  delete env.MODEL_CONTAINER_MODE;
 
   env.PORT_OCCUPIED = '1';
   const existingServer = run(script);

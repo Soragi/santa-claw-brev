@@ -119,13 +119,28 @@ if [ "$mode" = --prefetch ]; then
  exit 0
 fi
 
-if docker container inspect "$name" >/dev/null 2>&1; then
- existing=$(docker inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}} {{.Config.Image}}' "$name")
+model_path="/root/.cache/huggingface/$snapshot"
+existing_id=''
+if existing_id=$(docker container inspect --format '{{.Id}}' "$name" 2>/dev/null); then
+ existing=$(docker inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}} {{.Config.Image}}' "$existing_id")
  if [ "$existing" != "$revision $image" ]; then
   echo "Santa Claw: $name already exists with a different image or revision. Its configuration was preserved." >&2
   exit 1
  fi
- docker start "$name" >/dev/null
+ command=$(docker inspect --format '{{if .Config.Cmd}}{{index .Config.Cmd 0}}{{end}}' "$existing_id")
+ if [ "$command" = "$model_path" ]; then
+  # The first Qwen 3.6 installer passed a model directory as an executable.
+  # Replace only that installer-owned container. The mounted cache is untouched.
+  echo 'Replacing the installer-owned Qwen container with its corrected startup command.'
+  docker rm -f "$existing_id" >/dev/null
+  existing_id=''
+ elif [ "$command" != /usr/local/bin/vllm ]; then
+  echo "Santa Claw: $name has an unexpected startup command. Its configuration was preserved." >&2
+  exit 1
+ fi
+fi
+if [ -n "$existing_id" ]; then
+ docker start "$existing_id" >/dev/null
 else
  if [ -n "$(ss -H -ltn 'sport = :8000')" ]; then
   echo 'Santa Claw: port 8000 is already in use. The other service was preserved.' >&2
@@ -143,9 +158,12 @@ else
   --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   -p 127.0.0.1:8000:8000 -p "$bridge:8000:8000" \
   -v "$cache:/root/.cache/huggingface:ro" -e HF_HUB_OFFLINE=1 "$image" \
-  "/root/.cache/huggingface/$snapshot" --served-model-name "$repo" "${model_spec[@]:4}" \
-  --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser qwen3_coder \
-  --reasoning-parser qwen3 --mm-encoder-tp-mode data >/dev/null
+  /usr/local/bin/vllm serve "$model_path" --host 0.0.0.0 --port 8000 \
+  --served-model-name "$repo" "${model_spec[@]:4}" \
+  --dtype auto --quantization modelopt --kv-cache-dtype fp8 \
+  --attention-backend flashinfer --moe-backend marlin --load-format fastsafetensors \
+  --enable-chunked-prefill --async-scheduling --enable-prefix-caching \
+  --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3 >/dev/null
 fi
 echo "Waiting for $repo on vLLM. First startup can take several minutes."
 for ((attempt=0; attempt<180; attempt++)); do
@@ -162,5 +180,7 @@ except (ValueError, KeyError, TypeError):
  if (( attempt % 6 == 0 )); then echo "Still waiting for Qwen ($((attempt * 5))s)"; fi
  sleep 5
 done
-echo "Santa Claw: Qwen did not become ready. Inspect docker logs $name." >&2
+echo "Santa Claw: Qwen did not become ready. Last vLLM diagnostics:" >&2
+docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}' "$name" >&2 || true
+docker logs --tail 30 "$name" 2>&1 | sed -E 's@https?://[^[:space:]]+@[URL redacted]@g' >&2 || true
 exit 1
