@@ -67,7 +67,7 @@ esac
 `);
   stub('ss', 'if [[ "${PORT_OCCUPIED:-0}" = 1 ]]; then echo LISTEN; fi\n');
   stub('curl', `if [[ "$*" = *'/v1/models'* ]]; then
-  printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 32768 }] })}'
+  printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 65536 }] })}'
   exit
 fi
 printf 'curl %s\\n' "$*" >> "$LOG"
@@ -84,7 +84,7 @@ printf '200'
 
   const installed = run(script);
   assert.equal(installed.status, 0, installed.stderr);
-  assert.match(installed.calls, /run -d .*--pull=never.*\/usr\/local\/bin\/vllm serve .*--max-model-len 32768/);
+  assert.match(installed.calls, /run -d .*--pull=never.*\/usr\/local\/bin\/vllm serve .*--max-model-len 65536/);
   assert.match(installed.calls, /--quantization modelopt .*--attention-backend flashinfer --moe-backend marlin/);
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
 

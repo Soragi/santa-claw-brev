@@ -27,7 +27,7 @@ Paste this in the same terminal, then type **y** when asked to continue:
 bash install.sh
 ```
 
-Enter your Spark password when setup asks for sudo. The installer starts **Qwen 3.6 35B-A3B NVFP4 with a 32,768-token context (32K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
+Enter your Spark password when setup asks for sudo. The installer starts **Qwen 3.6 35B-A3B NVFP4 with a 65,536-token context (64K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
 
 If you install over SSH, setup runs inside tmux and offers to install it if missing. If SSH drops, reconnect, go back to the repository, and run `bash install.sh` again to reattach to the same setup.
 
@@ -92,6 +92,28 @@ On the Spark, open [Santa Claw Village](http://127.0.0.1:4310/santa/). Create a 
 Open a new **laptop terminal** outside the Spark SSH session and run the printed SSH command there. Replace the final `username@YOUR_SPARK` with your usual Spark SSH destination or SSH alias. Leave the tunnel open and open both printed links in your laptop browser.
 
 </details>
+
+## Upgrade an existing installer-managed 128 GB Spark to 64K
+
+Finish any active agent jobs first. From the original checkout, pull the update. These commands retain the 32K container for rollback and reuse the pinned weights. Use them only when `santa-claw-qwen36` is the installer-managed Qwen container and your sandbox is named `santa-claw-gb10`.
+
+```bash
+git pull --ff-only
+docker container inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}}' santa-claw-qwen36
+```
+
+The inspect command should print `491c2f1ea524c639598bf8fa787a93fed5a6fbce`. Then run:
+
+```bash
+docker stop santa-claw-qwen36 &&
+docker rename santa-claw-qwen36 santa-claw-qwen36-32k-backup &&
+bash deploy/install-gb10-model.sh &&
+nemoclaw santa-claw-gb10 inference set --provider vllm-local --model nvidia/Qwen3.6-35B-A3B-NVFP4
+```
+
+Check that `curl -fsS http://127.0.0.1:8000/v1/models` reports `"max_model_len":65536` and that `/status` in a new OpenClaw chat shows 64K. Open both dashboards and check Village readiness at `http://127.0.0.1:4310/santa/api/ready`.
+
+If the new server fails, stop and remove the replacement container if it exists, rename `santa-claw-qwen36-32k-backup` back to `santa-claw-qwen36`, start it, and rerun the inference selection command above. Agent and Village data are stored separately from the vLLM container.
 
 ## Live challenge validation
 

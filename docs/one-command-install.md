@@ -30,7 +30,7 @@ See `config/installer.json` for the exact identities:
 - Node 22.23.3 ARM64 archive, verified against its SHA-256.
 - NemoClaw 0.0.137 source commit `f00fb1dafe2113940b89bcd82f0561adf2696a7b` and its OpenShell dependency.
 - Qwen 3.6 NVFP4 model revision and immutable ARM64 vLLM image.
-- Context limited to 32K, one concurrent sequence and 0.4 memory utilization.
+- Context limited to 64K, one concurrent sequence and 0.4 memory utilization.
 - Application dependencies through the committed npm lockfile and the pinned browser image.
 
 The default model is `nvidia/Qwen3.6-35B-A3B-NVFP4`, pinned at revision `491c2f1ea524c639598bf8fa787a93fed5a6fbce` with a 32,768-token context limit. The [manual vLLM recipe](vllm-setup.md) is a separate deployment path. Docker and platform utilities come from the supported OS repositories; their package versions remain under platform maintenance rather than this application's lock.
