@@ -11,6 +11,7 @@ if [ -n "$(ss -H -ltn "sport = :$SANTA_PORT")" ]; then
  echo "Port $SANTA_PORT is already occupied. Reuse it only after check:gb10 validates its model and native route. This launcher will not stop or replace it." >&2
  exit 1
 fi
+SANTA_CONTEXT="$(node -p 'require("./config/gb10.json").model.maxModelLength')"
 SANTA_VLLM="${SANTA_VLLM_BIN:-$SANTA_ROOT/.venv-vllm/bin/vllm}"
 [ -x "$SANTA_VLLM" ] || { echo 'Install the pinned GB10 environment first; see docs/vllm-setup.md.' >&2; exit 1; }
 SANTA_MODEL="${SANTA_LOCAL_MODEL:-santa-qwen}"
@@ -24,6 +25,6 @@ exec "$SANTA_VLLM" serve nvidia/Qwen3.6-35B-A3B-NVFP4 \
  --tensor-parallel-size 1 --moe-backend flashinfer_b12x --attention-backend flashinfer \
  --kv-cache-dtype fp8 --enable-auto-tool-choice --tool-call-parser qwen3_coder \
  --reasoning-parser qwen3 --default-chat-template-kwargs '{"enable_thinking":false}' \
- --gpu-memory-utilization 0.6 --max-model-len 32768 --max-num-seqs 1 \
+ --gpu-memory-utilization 0.6 --max-model-len "$SANTA_CONTEXT" --max-num-seqs 1 \
  --max-num-batched-tokens 8192 --enable-chunked-prefill --async-scheduling \
  --enable-prefix-caching --load-format fastsafetensors --trust-remote-code

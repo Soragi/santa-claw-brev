@@ -11,7 +11,7 @@
     "revision": "1355db6a052410cfd62085d94b58866fd0f2c3c5",
     "servedName": "santa-qwen",
     "port": 8000,
-    "maxModelLength": 32768,
+    "maxModelLength": 65536,
     "maxSequences": 1,
     "thinking": false,
     "maxOutputTokens": 12288,

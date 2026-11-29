@@ -4,7 +4,7 @@ The primary reference is the public `nvidia/Qwen3.6-35B-A3B-NVFP4` checkpoint at
 
 - Linux ARM64 DGX Spark / GB10, compute capability 12.1.
 - A compatible CUDA driver and NVFP4/FlashInfer build. The documented Python 3.13 / vLLM 0.28.0 / FlashInfer 0.6.16.post3 / CUTLASS 4.6.2 dependencies were metadata-resolved for Linux ARM64/glibc 2.39 and CUDA 13.0; that does not prove runtime kernels or throughput.
-- Default alias `santa-qwen`, 32,768-token context, one sequence, thinking disabled. These are starting settings, not a guaranteed memory/latency budget.
+- Default alias `santa-qwen`, 65,536-token context, one sequence, thinking disabled. These are starting settings, not a guaranteed memory/latency budget.
 - Reference memory class: nominal 128 GB unified memory. The available model budget is smaller after OS, containers and other workloads. The active MoE parameter count does not size the entire weight allocation.
 
 An existing server may serve the same checkpoint under its full repository ID. Set `SANTA_LOCAL_MODEL` to its exact `/v1/models` ID instead of renaming or restarting it. A first profile launch can download weights; the app and `prepare:gb10` do not.

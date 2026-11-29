@@ -85,7 +85,7 @@ PY
 
 ### Launch the server
 
-Start with a 32K context and one concurrent sequence, then increase only after checking capacity and latency. The reference’s larger context/concurrency values are not a guarantee for your machine. This command downloads the pinned model into the local cache on first launch. Review the model’s license and any remote-code requirements before running it.
+Start with a 64K context and one concurrent sequence, then increase only after checking capacity and latency. The reference’s larger context/concurrency values are not a guarantee for your machine. This command downloads the pinned model into the local cache on first launch. Review the model’s license and any remote-code requirements before running it.
 
 ```bash
 export HF_HOME="$PWD/models/huggingface"
@@ -104,7 +104,7 @@ vllm serve nvidia/Qwen3.6-35B-A3B-NVFP4 \
   --reasoning-parser qwen3 \
   --default-chat-template-kwargs '{"enable_thinking":false}' \
   --gpu-memory-utilization 0.6 \
-  --max-model-len 32768 \
+  --max-model-len 65536 \
   --max-num-seqs 1 \
   --max-num-batched-tokens 8192 \
   --enable-chunked-prefill \
