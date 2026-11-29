@@ -67,7 +67,22 @@ If the NVIDIA installer displayed a different sandbox name, use it in the comman
 
 ## 3. Open the Village and OpenClaw Dashboard
 
-Look at the end of the installer output in the Spark terminal. It prints the **Santa Claw Village** link, the **OpenClaw Dashboard** link with its access token, and one SSH command that forwards both ports to your laptop. Keep the dashboard link private. To print both links again, rerun your install command from step 2.
+At the end of setup, the installer prints both links and a laptop SSH forwarding command. To see both links again, run this in a new **Spark terminal** as the user who installed Santa Claw:
+
+```bash
+printf 'Santa Claw Village: http://127.0.0.1:4310/santa/\n'
+nemoclaw santa-claw-gb10 dashboard-url --quiet
+```
+
+If you installed with `--sandbox my-assistant` or another name, use that name in the second command. Keep the OpenClaw Dashboard link private because it contains an access token.
+
+For the last 80 lines of setup output, run this while the installer's SSH session in tmux still exists:
+
+```bash
+tmux capture-pane -p -t santa-gb10-setup -S -80
+```
+
+If the tmux session has closed or the Spark has rebooted, use the commands above to get the links. For recent Village service logs from the current boot, run `journalctl --user -b -u santa-claw-gb10 -n 80 --no-pager`.
 
 On the Spark, open [Santa Claw Village](http://127.0.0.1:4310/santa/). Create a Claw, give it a purpose, and run its readiness checks and a real test in **Workshop**. For a first task, ask it to compute **23 × 17** and save the answer in a file. Check that the file contains **391**, then deploy the Claw to your village.
 
