@@ -93,28 +93,6 @@ Open a new **laptop terminal** outside the Spark SSH session and run the printed
 
 </details>
 
-## Upgrade an existing installer-managed 128 GB Spark to 64K
-
-Finish any active agent jobs first. From the original checkout, pull the update. These commands retain the 32K container for rollback and reuse the pinned weights. Use them only when `santa-claw-qwen36` is the installer-managed Qwen container and your sandbox is named `santa-claw-gb10`.
-
-```bash
-git pull --ff-only
-docker container inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}}' santa-claw-qwen36
-```
-
-The inspect command should print `491c2f1ea524c639598bf8fa787a93fed5a6fbce`. Then run:
-
-```bash
-docker stop santa-claw-qwen36 &&
-docker rename santa-claw-qwen36 santa-claw-qwen36-32k-backup &&
-bash deploy/install-gb10-model.sh &&
-nemoclaw santa-claw-gb10 inference set --provider vllm-local --model nvidia/Qwen3.6-35B-A3B-NVFP4
-```
-
-Check that `curl -fsS http://127.0.0.1:8000/v1/models` reports `"max_model_len":65536` and that `/status` in a new OpenClaw chat shows 64K. Open both dashboards and check Village readiness at `http://127.0.0.1:4310/santa/api/ready`.
-
-If the new server fails, stop and remove the replacement container if it exists, rename `santa-claw-qwen36-32k-backup` back to `santa-claw-qwen36`, start it, and rerun the inference selection command above. Agent and Village data are stored separately from the vLLM container.
-
 ## Live challenge validation
 
 All three challenges passed on a 128 GB Spark running the pinned Qwen 3.6 NVFP4 profile at 32K. The run used isolated challenge records and sample images with the live model and native OpenShell.
