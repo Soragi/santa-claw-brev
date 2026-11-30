@@ -154,3 +154,27 @@ On either path, OpenClaw and the Village start automatically after a normal Spar
 - If you already run your own vLLM server or need to diagnose Docker, the GPU driver or a service, use the [GB10 operator guide](../../docs/gb10-setup.md).
 
 </details>
+
+## Troubleshooting
+
+### NemoClaw works over SSH but the Spark terminal says command not found
+
+An SSH login shell and the desktop terminal can load different Bash startup files.
+The desktop terminal may be missing the directory containing `nemoclaw` from its
+`PATH`, even while Santa Claw is running.
+
+In the Spark's desktop terminal, start a login shell and check the command:
+
+```bash
+bash -l
+command -v nemoclaw
+```
+
+If it prints a path, run NemoClaw commands in that shell. This makes no persistent
+changes. If the command still prints nothing, run the following in both terminals
+and compare their paths:
+
+```bash
+command -v nemoclaw
+printf '%s\n' "$PATH"
+```
