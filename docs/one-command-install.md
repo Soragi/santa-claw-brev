@@ -1,6 +1,6 @@
 # Managed Qwen and Santa Claw installation on a 128 GB GB10
 
-This installer targets a **128 GB-class GB10 running supported DGX OS/OEM Ubuntu**, with a working NVIDIA driver. It installs the application, pinned user tools, native NemoClaw/OpenShell, a managed local vLLM model, the isolated browser image and the background application service. Complete first boot and apply any supported driver or firmware updates before running it. See the [clean GB10 deployment README](../deploy/gb10/README.md) for the 64 GB managed option, the operator-run model option, and the common browser and agent tests.
+This installer targets a **128 GB-class GB10 running supported DGX OS/OEM Ubuntu**, with a working NVIDIA driver. It installs the application, pinned user tools, native NemoClaw/OpenShell, a managed local vLLM model, the isolated browser image and the background application service. Complete first boot and apply any supported driver or firmware updates before running it. See the [clean GB10 deployment README](../deploy/gb10/README.md) for the 128 GB setup, the operator-run model option, and the browser and agent tests.
 
 ## Download and install on the Spark
 

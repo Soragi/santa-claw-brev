@@ -101,7 +101,7 @@ For a full native reset on a dedicated Spark, use [NemoClaw's separate uninstall
 
 ## After a reboot
 
-On either path, OpenClaw and the Village start automatically after a normal Spark reboot. Give Qwen several minutes to load, then reopen the links. Startup also checks and restores the OpenClaw dashboard forward. If you use a laptop, reconnect the SSH tunnel.
+OpenClaw and the Village start automatically after a normal Spark reboot. Give Qwen several minutes to load, then reopen the links. Startup also checks and restores the OpenClaw dashboard forward. If you use a laptop, reconnect the SSH tunnel.
 
 <details>
 <summary>Setup stopped or the village won't open</summary>
@@ -109,7 +109,6 @@ On either path, OpenClaw and the Village start automatically after a normal Spar
 - If you get **Another Santa installer is already running** after an SSH reconnect, run `tmux attach -t santa-gb10-setup` on the Spark to view the existing setup. If setup has exited, rerun the original install command from the repository to resume.
 - If vLLM reports low GPU memory or repeatedly restarts, run `nvidia-smi` on the Spark. An existing model server or GPU application can consume the shared memory Qwen needs. Close workloads you own and no longer need, then rerun the installer. The 128 GB profile needs roughly 49 GiB available to CUDA at startup. [NVIDIA vLLM troubleshooting](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm)
 - If NVIDIA’s installer reports an unsafe npm directory, inspect the reported path with `namei -l`. If a reported directory is yours and is a real directory, remove group and world write access from that directory with `chmod go-w PATH`. [NVIDIA permission troubleshooting](https://github.com/NVIDIA/NemoClaw/blob/main/docs/reference/troubleshooting.mdx#permission-errors-during-installation)
-- On the 64 GB path, if NemoClaw is ready and Santa Claw reports a sandbox or model mismatch, use the sandbox name and exact model ID shown by `nemoclaw list` and `nemoclaw YOUR_SANDBOX status`.
 - If you already run your own vLLM server or need to diagnose Docker, the GPU driver or a service, use the [GB10 operator guide](../../docs/gb10-setup.md).
 
 </details>
