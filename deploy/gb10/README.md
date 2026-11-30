@@ -17,7 +17,7 @@ cd "$HOME" &&
 
 ## 2. Set up Qwen and Santa Claw
 
-Choose the instructions for the memory listed on your device. Both paths run Qwen locally in vLLM and use OpenClaw. You can install and use them without an NVIDIA Build API key.
+This setup runs Qwen locally in vLLM and uses OpenClaw. You can install and use it without an NVIDIA Build API key.
 
 ### 128 GB Spark
 
@@ -45,25 +45,6 @@ This stages the exact Qwen weights and vLLM image. When it finishes, run `bash i
 If your own vLLM server is already serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on port `8000`, the installer can reuse it and checks local tool calling and vision. The server must be reachable from OpenShell and must start on boot if you want automatic recovery.
 
 </details>
-
-### 64 GB Spark
-
-First install NVIDIA NemoClaw. Paste this in the same terminal:
-
-```bash
-curl -fsSL https://www.nvidia.com/nemoclaw.sh -o "$HOME/nemoclaw-install.sh" &&
-  bash "$HOME/nemoclaw-install.sh"
-```
-
-Accept the software notice. If asked to choose an agent, select **OpenClaw**. Choose **1** for automatic vLLM setup, then **Yes** for Express Install. Wait for OpenClaw to report that it is ready. [NVIDIA setup reference](https://build.nvidia.com/spark/nemoclaw/instructions#step-1-install-nemoclaw)
-
-Now install Santa Claw and enable automatic reboot recovery for that sandbox:
-
-```bash
-bash install.sh --reuse-existing --manage-reboots --sandbox my-assistant
-```
-
-If the NVIDIA installer displayed a different sandbox name, use it in the command. Type **y** and wait for **Santa Claw is ready**. If you previously started this same workshop with `./santa-claw up`, run `./santa-claw stop` first. This stops its web app and preserves its data.
 
 ## 3. Open the Village and OpenClaw Dashboard
 
