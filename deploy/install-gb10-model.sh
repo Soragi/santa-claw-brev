@@ -69,6 +69,9 @@ if [ "$mode" = --prefetch ]; then
 fi
 
 model_path="/root/.cache/huggingface/$snapshot"
+port=${NEMOCLAW_VLLM_PORT:-8000}
+[[ "$port" =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) ||
+ { echo 'Santa Claw: invalid vLLM host port.' >&2; exit 1; }
 existing_id=''
 if existing_id=$(docker container inspect --format '{{.Id}}' "$name" 2>/dev/null); then
  existing=$(docker inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}} {{.Config.Image}}' "$existing_id")
@@ -91,8 +94,8 @@ fi
 if [ -n "$existing_id" ]; then
  docker start "$existing_id" >/dev/null
 else
- if [ -n "$(ss -H -ltn 'sport = :8000')" ]; then
-  echo 'Santa Claw: port 8000 is already in use. The other service was preserved.' >&2
+ if [ -n "$(ss -H -ltn "sport = :$port")" ]; then
+  echo "Santa Claw: port $port is already in use. The other service was preserved." >&2
   exit 1
  fi
  # Match the pinned OpenShell Docker driver's bridge setup and host gateway alias.
@@ -105,7 +108,7 @@ else
  prepare_model
  docker run -d --init --pull=never --name "$name" --label "$owner_label=$revision" --restart unless-stopped \
   --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
-  -p 127.0.0.1:8000:8000 -p "$bridge:8000:8000" \
+  -p "127.0.0.1:$port:8000" -p "$bridge:$port:8000" \
   -v "$cache:/root/.cache/huggingface:ro" -e HF_HUB_OFFLINE=1 "$image" \
   /usr/local/bin/vllm serve "$model_path" --host 0.0.0.0 --port 8000 \
   --served-model-name "$repo" "${model_spec[@]:4}" \
@@ -116,7 +119,7 @@ else
 fi
 echo "Waiting for $repo on vLLM. First startup can take several minutes."
 for ((attempt=0; attempt<180; attempt++)); do
- if curl --noproxy '*' -fs --max-time 4 http://127.0.0.1:8000/v1/models | python3 -c '
+ if curl --noproxy '*' -fs --max-time 4 "http://127.0.0.1:$port/v1/models" | python3 -c '
 import json, sys
 try:
     sys.exit(not any(row.get("id") == sys.argv[1] and row.get("max_model_len") == int(sys.argv[2])

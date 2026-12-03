@@ -4,7 +4,9 @@ set -euo pipefail
 SANTA_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v node >/dev/null || { echo 'Install Node.js 22.19+.' >&2; exit 1; }
 command -v nemoclaw >/dev/null || { echo 'Set up NemoClaw on this host first: https://docs.nvidia.com/nemoclaw/'; exit 1; }
-if [ -r /etc/nemoclaw/gateway-management.env ]; then set -a; . /etc/nemoclaw/gateway-management.env; set +a; fi
+if [ -z "${NEMOCLAW_GATEWAY_PORT:-}" ] && [ -r /etc/nemoclaw/gateway-management.env ]; then
+ set -a; . /etc/nemoclaw/gateway-management.env; set +a
+fi
 if [ -z "${SANTA_SANDBOX:-}" ]; then
  SANTA_SANDBOX="$(nemoclaw list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{const v=JSON.parse(s.slice(s.indexOf("{")));if(v.sandboxes?.length===1)process.stdout.write(v.sandboxes[0].name||v.sandboxes[0].sandboxName);}catch{console.error("Native JSON inventory is unavailable. Run npm run check:gb10 and use a supported NemoClaw toolchain.");process.exit(1);}});')"
 fi

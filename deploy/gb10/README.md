@@ -48,14 +48,19 @@ If your own vLLM server is already serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on por
 
 ## 3. Open the Village and OpenClaw Dashboard
 
-At the end of setup, the installer prints both links and a laptop SSH forwarding command. To see both links again, run this in a new **Spark terminal** as the user who installed Santa Claw:
+At the end of setup, the installer prints both links and a laptop SSH forwarding command. With `bash install.sh --auto-ports`, a new installation checks for occupied ports and saves available alternatives for subsequent starts. Plain `bash install.sh` or `bash install.sh --revoke-port` uses the original defaults for a new installation. An existing installation keeps its saved ports. For a second Village, use a separate checkout and an existing, dedicated OpenClaw sandbox backed by local vLLM. For example, with a sandbox named `winter`, run `bash install.sh --instance winter --sandbox winter --reuse-existing --manage-reboots --auto-ports`. This creates a separate Village service and data directory. It shares the existing native runtime and inference service. The settings file for that Village is `~/.config/santa-claw-gb10-winter/workshop.env`. To see both links again, run this in a new **Spark terminal** as the user who installed Santa Claw:
 
 ```bash
-printf 'Santa Claw Village: http://127.0.0.1:4310/santa/\n'
-nemoclaw santa-claw-gb10 dashboard-url --quiet
+workshop_env="$HOME/.config/santa-claw-gb10/workshop.env"
+(
+  set -a
+  . "$workshop_env"
+  printf 'Santa Claw Village: http://127.0.0.1:%s/santa/\n' "$PORT"
+  nemoclaw "$SANTA_SANDBOX" dashboard-url --quiet
+)
 ```
 
-If you installed with `--sandbox my-assistant` or another name, use that name in the second command. Keep the OpenClaw Dashboard link private because it contains an access token.
+Keep the OpenClaw Dashboard link private because it contains an access token.
 
 For the last 80 lines of setup output, run this while the installer's SSH session in tmux still exists:
 
@@ -65,7 +70,7 @@ tmux capture-pane -p -t santa-gb10-setup -S -80
 
 If the tmux session has closed or the Spark has rebooted, use the commands above to get the links. For recent Village service logs from the current boot, run `journalctl --user -b -u santa-claw-gb10 -n 80 --no-pager`.
 
-On the Spark, open [Santa Claw Village](http://127.0.0.1:4310/santa/). Create a Claw, give it a purpose, and run its readiness checks and a real test in **Workshop**. For a first task, ask it to compute **23 × 17** and save the answer in a file. Check that the file contains **391**, then deploy the Claw to your village.
+On the Spark, open the Santa Claw Village link printed by the installer. Create a Claw, give it a purpose, and run its readiness checks and a real test in **Workshop**. For a first task, ask it to compute **23 × 17** and save the answer in a file. Check that the file contains **391**, then deploy the Claw to your village.
 
 <details>
 <summary>I'm using a browser on my laptop</summary>
@@ -114,6 +119,27 @@ OpenClaw and the Village start automatically after a normal Spark reboot. Give Q
 </details>
 
 ## Troubleshooting
+
+### A port is occupied or another OpenClaw deployment is already running
+
+Use a separate checkout on the Spark. The side-by-side installer creates a new
+OpenClaw sandbox called `winter` and starts its own Village on an available
+port. It uses the running local vLLM server and the existing NemoClaw CLI.
+
+```bash
+bash deploy/gb10/install-side-by-side.sh winter
+```
+
+If vLLM uses another host port, set it for this command:
+
+```bash
+NEMOCLAW_VLLM_PORT=8010 bash deploy/gb10/install-side-by-side.sh winter
+```
+
+During onboarding, confirm the new sandbox name and the existing local vLLM
+endpoint. Use the Village and dashboard links printed at the end. You can rerun
+the script from the same checkout to resume. Choose a different name if that
+sandbox already belongs to another deployment.
 
 ### NemoClaw works over SSH but the Spark terminal says command not found
 

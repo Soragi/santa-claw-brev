@@ -4,13 +4,15 @@ umask 077
 SANTA_CHECKOUT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SANTA_MODE=install
 SANTA_ACCEPT=0
+SANTA_AUTO_PORTS=0
+SANTA_INSTANCE=
 SANTA_REUSE=0
 SANTA_MANAGE_REBOOTS=0
 SANTA_NAME=santa-claw-gb10
 SANTA_ORIGINAL_ARGS=("$@")
 fail(){ echo "Santa Claw: $*" >&2; exit 1; }
 exact_local_model_is_serving(){
- curl --noproxy '*' --fail --silent --max-time 5 http://127.0.0.1:8000/v1/models |
+ curl --noproxy '*' --fail --silent --max-time 5 "http://127.0.0.1:${NEMOCLAW_VLLM_PORT:-8000}/v1/models" |
   python3 -c 'import json,sys
 try:
     models=json.load(sys.stdin)["data"]
@@ -31,6 +33,9 @@ native local inference, build Santa Claw and install its background service.
 --yes               Accept software/image/model downloads without the initial prompt.
 --sandbox NAME      Dedicated sandbox name (default santa-claw-gb10; max 19 chars).
 --reuse-existing    Verify and use that exact existing local sandbox. Never upgrade it.
+--instance NAME     Separate Village for an existing, dedicated sandbox of the same name.
+--auto-ports        Choose available ports for a new installation.
+--revoke-port       Use the original port defaults for a new installation.
 --manage-reboots    Let Santa Claw stop/start this reused sandbox during normal reboots.
 
 A supported DGX OS/OEM driver and Python 3 must already work. Missing Ubuntu
@@ -43,6 +48,9 @@ HELP
  --plan) SANTA_MODE=plan;;
  --prefetch-model) SANTA_MODE=prefetch;;
  --yes) SANTA_ACCEPT=1;;
+ --instance) [ "$#" -gt 1 ] || fail 'Missing instance name'; SANTA_INSTANCE="$2"; shift;;
+ --auto-ports) SANTA_AUTO_PORTS=1;;
+ --revoke-port) SANTA_AUTO_PORTS=0;;
  --reuse-existing) SANTA_REUSE=1;;
  --manage-reboots) SANTA_MANAGE_REBOOTS=1;;
  --sandbox) [ "$#" -gt 1 ] || fail 'Missing sandbox name'; SANTA_NAME="$2"; shift;;
@@ -53,6 +61,14 @@ done
 [[ "$SANTA_NAME" =~ ^[a-z][a-z0-9-]{1,18}$ ]] || fail 'Use a sandbox name of 2–19 lowercase letters, digits or hyphens.'
 [ "$SANTA_MANAGE_REBOOTS" != 1 ] || [ "$SANTA_REUSE" = 1 ] || fail '--manage-reboots requires --reuse-existing.'
 [ "$SANTA_MODE" != prefetch ] || [ "$SANTA_REUSE" = 0 ] || fail '--prefetch-model uses the pinned 128 GB profile; omit --reuse-existing.'
+SANTA_SERVICE=santa-claw-gb10
+if [ -n "$SANTA_INSTANCE" ]; then
+ [[ "$SANTA_INSTANCE" =~ ^[a-z][a-z0-9-]{1,18}$ && "$SANTA_INSTANCE" != santa-claw-gb10 ]] || fail 'Choose a distinct instance name of 2–19 lowercase letters, digits or hyphens.'
+ [ "$SANTA_REUSE" = 1 ] && [ "$SANTA_NAME" = "$SANTA_INSTANCE" ] || fail 'A named instance requires --reuse-existing --sandbox NAME with the same name.'
+ [ "$SANTA_MODE" != prefetch ] || fail 'Named instances reuse an existing local model.'
+ SANTA_SERVICE="santa-claw-gb10-$SANTA_INSTANCE"
+fi
+export SANTA_GB10_SERVICE="$SANTA_SERVICE"
 command -v python3 >/dev/null || fail 'Python 3 is missing. Install the supported DGX OS/OEM prerequisites first.'
 pin(){ python3 -c 'import json,sys;v=json.load(open(sys.argv[1]));
 for k in sys.argv[2].split("."):v=v[k]
@@ -63,22 +79,27 @@ SANTA_DATA_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/santa-claw"
 SANTA_STATE_BASE="${XDG_STATE_HOME:-$HOME/.local/state}/santa-claw"
 SANTA_NODE_ROOT="$SANTA_DATA_BASE/toolchains/node-v$SANTA_NODE_VERSION-linux-arm64"
 export PATH="$SANTA_NODE_ROOT/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+if [ -n "$SANTA_INSTANCE" ]; then
+ SANTA_DATA_BASE="$SANTA_DATA_BASE/instances/$SANTA_INSTANCE"
+ SANTA_STATE_BASE="$SANTA_STATE_BASE/instances/$SANTA_INSTANCE"
+fi
 SANTA_CONTEXT="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1]))["serveArguments"]; print(a[a.index("--max-model-len")+1])' "$SANTA_CHECKOUT/config/installer.json")"
 print_access_links(){
  local dashboard_url dashboard_port
- printf '\nSanta Claw Village: http://127.0.0.1:4310/santa/\n'
+ printf '\nSanta Claw Village: http://127.0.0.1:%s/santa/\n' "$PORT"
  dashboard_url="$(nemoclaw "$SANTA_NAME" dashboard-url --quiet 2>/dev/null)" || dashboard_url=''
  if [[ "$dashboard_url" =~ ^http://(127\.0\.0\.1|localhost):([0-9]{1,5})(/[^[:space:]]*)?$ ]]; then
   dashboard_port="${BASH_REMATCH[2]}"
   printf 'OpenClaw Dashboard: %s\n' "$dashboard_url"
-  printf '\nOn your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L 4310:127.0.0.1:4310 -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$dashboard_port" "$dashboard_port" "$(id -un)"
+  printf '\nOn your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$PORT" "$PORT" "$dashboard_port" "$dashboard_port" "$(id -un)"
   printf 'Then open the same two links on your laptop. Keep the dashboard link private.\n'
  else
   printf 'OpenClaw Dashboard: run nemoclaw %s dashboard-url --quiet to get your private link.\n' "$SANTA_NAME"
-  printf 'On your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L 4310:127.0.0.1:4310 %s@YOUR_SPARK\n' "$(id -un)"
+  printf 'On your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$PORT" "$PORT" "$(id -un)"
  fi
 }
 if [ "$SANTA_MODE" = plan ]; then
+ if [ "$SANTA_AUTO_PORTS" = 1 ]; then echo "New install port policy: available alternatives."; else echo "New install port policy: original defaults."; fi
  echo "Santa Claw installation plan: $SANTA_CHECKOUT"
  echo "1. Check Linux ARM64 GB10, driver, memory, disk, Docker and existing services."
  echo "2. Prepare missing Ubuntu utilities; install verified Node $SANTA_NODE_VERSION in the user's toolchain directory."
@@ -90,8 +111,15 @@ if [ "$SANTA_MODE" = plan ]; then
   echo "4. Provision $SANTA_NAME using local managed $(pin managedModel.slug), immutable image and model revision."
  fi
  echo "5. npm ci; prepare isolated browser image; build; verify local inference and native execution."
- echo "6. Install santa-claw-gb10 user service with private data at $SANTA_DATA_BASE/data."
+ echo "6. Install $SANTA_SERVICE user service with private data at $SANTA_DATA_BASE/data."
  echo "7. Verify HTTP readiness; print dashboard, SSH forwarding and secure credential setup."
+ if command -v ss >/dev/null; then
+  for port in 4310 8000 8080 18789; do
+   if ss -H -ltn "sport = :$port" | grep -q .; then
+    echo "Port $port already has a listener. Use --auto-ports to check alternatives before starting services."
+   fi
+  done
+ fi
  echo 'No changes made.'
  exit 0
 fi
@@ -119,12 +147,35 @@ fi
 systemctl --user show-environment >/dev/null 2>&1 || fail 'A working systemd user session is required. Log in normally as the workshop user, then retry.'
 . "$SANTA_CHECKOUT/deploy/gb10-install-session.sh"
 enter_gb10_install_session "${SANTA_ORIGINAL_ARGS[@]}"
-SANTA_UNIT="$HOME/.config/systemd/user/santa-claw-gb10.service"
+SANTA_UNIT="$HOME/.config/systemd/user/$SANTA_SERVICE.service"
 SANTA_RECEIPT="$SANTA_STATE_BASE/installation.json"
 SANTA_OWNED=0
 if [ "$SANTA_REUSE" != 1 ] || [ "$SANTA_MANAGE_REBOOTS" = 1 ]; then export SANTA_GB10_BOOT_STATE="$SANTA_STATE_BASE"; else unset SANTA_GB10_BOOT_STATE; fi
 export SANTA_DATA="$SANTA_DATA_BASE/data"
+apply_ports(){
+ read -r PORT NEMOCLAW_VLLM_PORT NEMOCLAW_GATEWAY_PORT NEMOCLAW_DASHBOARD_PORT <<< "$1"
+ export PORT NEMOCLAW_VLLM_PORT NEMOCLAW_GATEWAY_PORT NEMOCLAW_DASHBOARD_PORT
+ if [ "$SANTA_REUSE" != 1 ]; then
+  SANTA_OPENSHELL_GATEWAY=nemoclaw
+  if [ "$NEMOCLAW_GATEWAY_PORT" != 8080 ]; then
+   SANTA_OPENSHELL_GATEWAY="nemoclaw-$NEMOCLAW_GATEWAY_PORT"
+  fi
+  export SANTA_OPENSHELL_GATEWAY
+ fi
+}
+load_ports(){
+ local ports
+ ports=$(python3 "$SANTA_CHECKOUT/deploy/install-receipt.py" ports "$SANTA_RECEIPT" "$SANTA_CHECKOUT" "$SANTA_NAME" "$SANTA_REUSE")
+ apply_ports "$ports"
+}
 if [ "$SANTA_MODE" = install ]; then
+ if [ -n "$SANTA_INSTANCE" ]; then
+  primary_receipt="${XDG_STATE_HOME:-$HOME/.local/state}/santa-claw/installation.json"
+  if [ -f "$primary_receipt" ]; then
+   python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); sys.exit(v.get("sandbox")==sys.argv[2] or v.get("root")==sys.argv[3])' "$primary_receipt" "$SANTA_NAME" "$SANTA_CHECKOUT" ||
+    fail 'Use a separate checkout and a sandbox dedicated to this instance.'
+  fi
+ fi
  if [ "$SANTA_MANAGE_REBOOTS" = 1 ]; then
   command -v nemoclaw >/dev/null || fail 'Install NemoClaw and complete local OpenClaw setup first.'
   nemoclaw list --json | python3 -c 'import json,sys
@@ -133,7 +184,7 @@ sys.exit(not any(r.get("name")==sys.argv[1] and r.get("agent")=="openclaw" and r
  fi
  if [ "$SANTA_MANAGE_REBOOTS" = 1 ]; then
   SANTA_PORTABLE_STATE="${XDG_STATE_HOME:-$HOME/.local/state}/santa-claw-portable"
-  if [ -f "$SANTA_PORTABLE_STATE/launcher.json" ]; then
+  if [ -z "$SANTA_INSTANCE" ] && [ -f "$SANTA_PORTABLE_STATE/launcher.json" ]; then
    python3 - "$SANTA_PORTABLE_STATE/launcher.json" "$SANTA_CHECKOUT" "$SANTA_NAME" <<'PY'
 import json,sys
 with open(sys.argv[1]) as source: receipt=json.load(source)
@@ -145,14 +196,15 @@ PY
  fi
  if [ -f "$SANTA_RECEIPT" ]; then
   python3 "$SANTA_CHECKOUT/deploy/install-receipt.py" verify "$SANTA_RECEIPT" "$SANTA_CHECKOUT" "$SANTA_NAME" "$SANTA_REUSE"
+  load_ports
   SANTA_OWNED=1
  fi
  if [ -e "$SANTA_UNIT" ]; then
   [ "$SANTA_OWNED" = 1 ] || fail 'An existing Santa service is not owned by this installer. Use --check; its files were not changed.'
-  if systemctl --user is-active --quiet santa-claw-gb10; then
+  if systemctl --user is-active --quiet "$SANTA_SERVICE"; then
    echo 'The owned workshop is already running. Verifying it without rebuilding or restarting.'
    export SANTA_SANDBOX="$SANTA_NAME"
-   export SANTA_ALLOW_CLOUD_INFERENCE=0 PORT=4310
+   export SANTA_ALLOW_CLOUD_INFERENCE=0
    if [ -n "${SANTA_GB10_BOOT_STATE:-}" ]; then
     sudo loginctl enable-linger "$(id -un)"
     node "$SANTA_CHECKOUT/deploy/install-user-service.mjs"
@@ -252,7 +304,24 @@ if ! docker info --format '{{json .Runtimes}}' | grep -q 'nvidia'; then
  sudo nvidia-ctk runtime configure --runtime=docker
  sudo systemctl restart docker
 fi
-if ss -H -ltn 'sport = :4310' | grep -q .; then fail 'Port 4310 already has an application. It was not stopped or adopted.'; fi
+if [ -f "$SANTA_RECEIPT" ]; then
+ load_ports
+elif [ "$SANTA_AUTO_PORTS" = 1 ]; then
+ mode=fresh
+ if [ "$SANTA_REUSE" = 1 ]; then
+  mode=reuse
+ elif NEMOCLAW_VLLM_PORT=8000 exact_local_model_is_serving "$(pin managedModel.repository)"; then
+  mode=existing-model
+ fi
+ ports=$(python3 "$SANTA_CHECKOUT/deploy/select-gb10-ports.py" "$mode" "${NEMOCLAW_GATEWAY_PORT:-8080}" "${NEMOCLAW_VLLM_PORT:-8000}")
+ apply_ports "$ports"
+else
+ apply_ports "4310 ${NEMOCLAW_VLLM_PORT:-8000} ${NEMOCLAW_GATEWAY_PORT:-8080} ${NEMOCLAW_DASHBOARD_PORT:-18789}"
+fi
+echo "Santa Claw selected ports: Village $PORT, vLLM $NEMOCLAW_VLLM_PORT, OpenShell $NEMOCLAW_GATEWAY_PORT."
+if ss -H -ltn "sport = :$PORT" | grep -q .; then
+ fail "Port $PORT is occupied. Inspect the listener before resuming the saved installation."
+fi
 if [ ! -x "$SANTA_NODE_ROOT/bin/node" ]; then
  SANTA_TMP="$(mktemp -d "$SANTA_DATA_BASE/toolchains/.node-download.XXXXXX")"
  SANTA_ARCHIVE="node-v$SANTA_NODE_VERSION-linux-arm64.tar.xz"
@@ -263,11 +332,10 @@ if [ ! -x "$SANTA_NODE_ROOT/bin/node" ]; then
  rm -rf -- "$SANTA_TMP"; SANTA_TMP=''
 fi
 [ "$(node --version)" = "v$SANTA_NODE_VERSION" ] || fail 'The installer-owned Node toolchain does not match the lock. Inspect it before retrying.'
-export SANTA_SANDBOX="$SANTA_NAME" SANTA_ALLOW_CLOUD_INFERENCE=0 PORT=4310
+export SANTA_SANDBOX="$SANTA_NAME" SANTA_ALLOW_CLOUD_INFERENCE=0
 mkdir -p "$SANTA_DATA"; chmod 700 "$SANTA_DATA"
 if [ "$SANTA_REUSE" != 1 ]; then
  unset NEMOCLAW_FRESH NEMOCLAW_RECREATE_SANDBOX NEMOCLAW_FORCE_FRESH_INSTALL NEMOCLAW_FORCE_STATION_INSTALL NEMOCLAW_CONFIRM_LEGACY_MANAGED_RECREATE NEMOCLAW_ACCEPT_EXPERIMENTAL_OPENSHELL_UPGRADE NEMOCLAW_OPENSHELL_UPGRADE_PREPARED NEMOCLAW_SERVING_PRESET NEMOCLAW_MODEL
- export NEMOCLAW_VLLM_PORT=8000
  export NEMOCLAW_AGENT=openclaw NEMOCLAW_NO_EXPRESS=1 NEMOCLAW_PROVIDER=vllm
  unset NEMOCLAW_VLLM_MODEL NEMOCLAW_VLLM_EXTRA_ARGS_JSON
  export NEMOCLAW_SANDBOX_NAME="$SANTA_NAME"
@@ -276,9 +344,9 @@ if [ "$SANTA_REUSE" != 1 ]; then
  if ! command -v nemoclaw >/dev/null; then
   export SANTA_LOCAL_MODEL="$(pin managedModel.repository)"
   if exact_local_model_is_serving "$SANTA_LOCAL_MODEL"; then
-   echo "Found $SANTA_LOCAL_MODEL on port 8000. Reusing it without pulling a vLLM image or downloading weights."
+   echo "Found $SANTA_LOCAL_MODEL on port $NEMOCLAW_VLLM_PORT. Reusing it without pulling a vLLM image or downloading weights."
    # Advertise at most what a pre-existing server reports.
-   NEMOCLAW_CONTEXT_WINDOW="$(curl --noproxy '*' --fail --silent --max-time 5 http://127.0.0.1:8000/v1/models | python3 -c '
+   NEMOCLAW_CONTEXT_WINDOW="$(curl --noproxy '*' --fail --silent --max-time 5 "http://127.0.0.1:${NEMOCLAW_VLLM_PORT:-8000}/v1/models" | python3 -c '
 import json,sys
 model=next(r for r in json.load(sys.stdin)["data"] if r.get("id")==sys.argv[1])
 print(min(int(sys.argv[2]),int(model.get("max_model_len") or 32768)))' "$SANTA_LOCAL_MODEL" "$SANTA_CONTEXT")"
@@ -329,6 +397,10 @@ const complete = inventory.incompleteOnboarding?.sandboxName !== name &&
 process.exitCode = complete ? 0 : 1;' "$SANTA_NAME"; then
    echo 'Native onboarding is complete for this sandbox. Checking the running local route and continuing Santa Claw setup.'
   else
+    # The native CLI can exist after an interrupted install but before the model is ready.
+   if ! exact_local_model_is_serving "$(pin managedModel.repository)"; then
+    bash "$SANTA_CHECKOUT/deploy/install-gb10-model.sh"
+   fi
    # Resume only this installer's target. Never use --fresh or --recreate.
    (unset NEMOCLAW_PROVIDER; nemoclaw onboard --name "$SANTA_NAME" --agent openclaw --non-interactive --resume 9>&-)
   fi
