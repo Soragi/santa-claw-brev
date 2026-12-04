@@ -104,6 +104,26 @@ To also remove the Santa-managed Qwen 4, 3.6 and 3.8 servers and their downloade
 
 For a full native reset on a dedicated Spark, use [NemoClaw's separate uninstall command](https://docs.nvidia.com/nemoclaw/user-guide/openclaw/manage-sandboxes/operate-sandboxes/uninstall-nemoclaw) before following the fresh-install steps again. Review the sandboxes first because that command can remove other native work.
 
+### Reset for a clean reinstall with the model cached
+
+Use this on a dedicated Spark installed by `bash install.sh`. Reset deletes
+the workshop database, agents, checkpoints, and native sandbox data. It removes
+the Village service, reboot hook, running model container, and local build and
+installer state. It keeps the checkout, pinned Qwen weights, vLLM image, and
+host prerequisites such as Docker. Other deployments require a scoped teardown.
+
+```bash
+bash install.sh --prefetch-model
+bash install.sh
+bash deploy/gb10/cleanup.sh --reset-for-reinstall --dry-run
+bash deploy/gb10/cleanup.sh --reset-for-reinstall
+bash install.sh
+```
+
+Type `RESET` when prompted. Wait for the reset to verify the retained model
+and image before reinstalling. If it reports a native cleanup failure, inspect
+the remaining resources before rerunning the installer.
+
 ## After a reboot
 
 OpenClaw and the Village start automatically after a normal Spark reboot. Give Qwen several minutes to load, then reopen the links. Startup also checks and restores the OpenClaw dashboard forward. If you use a laptop, reconnect the SSH tunnel.

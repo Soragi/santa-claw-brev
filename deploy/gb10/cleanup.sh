@@ -4,10 +4,11 @@ umask 077
 
 usage() {
  cat <<'USAGE'
-Usage: bash deploy/gb10/cleanup.sh [--dry-run] [--purge-models]
+Usage: bash deploy/gb10/cleanup.sh [--dry-run] [--purge-models | --reset-for-reinstall]
 
 Remove the GB10 Village service and its workshop data.
 --dry-run       Show what will be removed.
+--reset-for-reinstall  Reset a dedicated installation and retain the prefetched model and image.
 --purge-models  Also remove the Santa-managed Qwen 4, 3.6 and 3.8 containers and weights.
 USAGE
 }
@@ -15,14 +16,18 @@ USAGE
 fail() { printf 'Santa Claw: %s\n' "$*" >&2; exit 1; }
 dry_run=0
 purge_models=0
+reset=0
 for option in "$@"; do
  case "$option" in
+  --reset-for-reinstall) reset=1 ;;
   --dry-run) dry_run=1 ;;
   --purge-models) purge_models=1 ;;
   -h|--help) usage; exit 0 ;;
   *) usage >&2; fail "Unknown option $option" ;;
  esac
 done
+
+(( !reset || !purge_models )) || fail 'Choose either reset-for-reinstall or purge-models.'
 
 [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(aarch64|arm64)$ && "$(id -u)" != 0 ]] ||
  fail 'Run this on the GB10 as the user who installed the Village.'
@@ -83,17 +88,86 @@ except (OSError, ValueError, TypeError, AttributeError) as exc:
 PY
 ) || fail 'Could not verify the workshop data directory.'
 
+if (( reset )); then
+ # A runtime adopted through --reuse-existing is never eligible for a full reset.
+ read -r sandbox repo revision image model_container node_version < <(
+  python3 - "$receipt" "$checkout/config/installer.json" "$data_root" "$state_root" "$config" "$portable_root" <<'PYRESET'
+import json
+import re
+import sys
+from pathlib import Path
+
+receipt, lock, data, state, config, portable = map(Path, sys.argv[1:])
+entry = json.loads(receipt.read_text())
+name = entry.get("sandbox", "")
+if entry.get("nativeOwned") is not True or not re.fullmatch(r"[a-z][a-z0-9-]{1,18}", name):
+    sys.exit("A Santa-owned native installation receipt is required.")
+if entry.get("ports", [4310, 8000, 8080, 18789])[2] != 8080:
+    sys.exit("Reset for reinstall requires the default dedicated NemoClaw gateway.")
+for path in (data, state, config):
+    if not path.is_absolute() or path.resolve() != path or (path / "instances").exists():
+        sys.exit("An unsafe path or side-by-side workshop prevents a full reset.")
+if portable.exists():
+    sys.exit("A separate portable workshop prevents a full reset.")
+p = json.loads(lock.read_text())
+m = p["managedModel"]
+print(name, m["repository"], m["revision"], m["image"], m["container"], p["node"]["version"])
+PYRESET
+ ) || fail 'Could not verify dedicated installation ownership.'
+ export PATH="$data_root/toolchains/node-v$node_version-linux-arm64/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+ command -v nemoclaw >/dev/null && command -v openshell >/dev/null ||
+  fail 'The native CLI is missing. Inspect the partial installation before resetting.'
+ [[ "${NEMOCLAW_GATEWAY_PORT:-8080}" == 8080 ]] ||
+  fail 'Select the original dedicated gateway before resetting.'
+ [[ ! -d "$HOME/.nemoclaw/gateways" ]] ||
+  fail 'A separate NemoClaw gateway directory exists. A full reset requires a dedicated runtime.'
+ model_check=(python3 "$checkout/deploy/download-gb10-model.py" --check "$checkout/config/gb10-model-files.json"
+  "$repo" "$revision" "$HOME/.cache/huggingface/hub")
+ "${model_check[@]}" && docker image inspect "$image" >/dev/null ||
+  fail 'The prefetched model snapshot or image is missing. Run bash install.sh --prefetch-model first.'
+
+ # Check both views of the inventory. Grinch exercise sandboxes can appear
+ # in OpenShell without a NemoClaw registry entry.
+ inventory=$(nemoclaw list --json 9>&-) || fail 'Could not read the native sandbox registry.'
+ runtime_inventory=$(openshell --gateway nemoclaw sandbox list -o json 9>&-) ||
+  fail 'Could not read the OpenShell sandbox inventory.'
+ python3 -c '
+import json, pathlib, re, sqlite3, sys
+name, data, registered, runtime = sys.argv[1:]
+allowed = {name}
+db = pathlib.Path(data) / "workshop.sqlite"
+if db.is_file():
+    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", ("grinch_state",)).fetchone():
+            row = conn.execute("SELECT value FROM grinch_state WHERE id=1").fetchone()
+            challenge = json.loads(row[0]).get("sandbox", "") if row else ""
+            if challenge and re.fullmatch(r"santa-grinch-[a-f0-9]{6}", challenge):
+                allowed.add(challenge)
+for source in (registered, runtime):
+    value = json.loads(source)
+    if value.get("next_page_token") or value.get("nextPageToken"):
+        sys.exit("Sandbox inventory is incomplete.")
+    names = {row["name"] for row in value["sandboxes"]}
+    if names - allowed:
+        sys.exit("Unexpected sandboxes: " + ", ".join(sorted(names - allowed)))
+' "$sandbox" "$workshop_data" "$inventory" "$runtime_inventory" ||
+  fail 'Could not prove the native runtime belongs exclusively to this workshop.'
+ printf 'Reset this workshop, its native sandboxes and installer files. Keep the prefetched %s weights and vLLM image.\n' "$repo"
+fi
+
 printf 'Remove the GB10 Village service, Gift Shop container and workshop data at %s.\n' "$workshop_data"
 if (( purge_models )); then
  echo 'Also remove Santa-managed Qwen 4, 3.6 and 3.8 containers and their local weight caches.'
-else
+elif (( !reset )); then
  echo 'Keep the Qwen servers and model weights for a reinstall.'
 fi
-echo 'Keep the source checkout, NemoClaw and its native sandboxes.'
+if (( reset )); then echo 'Keep the source checkout and host prerequisites.'; else echo 'Keep the source checkout, NemoClaw and its native sandboxes.'; fi
 if (( dry_run )); then exit 0; fi
 
-printf 'This deletes Village agents and challenge progress. Type DELETE to continue: '
-read -r answer && [[ "$answer" == DELETE ]] || fail 'Cleanup cancelled.'
+confirmation=DELETE
+if (( reset )); then confirmation=RESET; fi
+printf 'This deletes workshop data. Type %s to continue: ' "$confirmation"
+read -r answer && [[ "$answer" == "$confirmation" ]] || fail 'Cleanup cancelled.'
 docker info >/dev/null || fail 'Docker access is required.'
 
 containers=()
@@ -101,6 +175,11 @@ if docker container inspect santa-claw-giftshop >/dev/null 2>&1; then
  label=$(docker inspect --format '{{index .Config.Labels "santa-claw.managed"}}' santa-claw-giftshop)
  [[ "$label" == giftshop ]] || fail 'The Gift Shop container does not belong to Santa Claw.'
  containers+=(santa-claw-giftshop)
+fi
+if (( reset )) && docker container inspect "$model_container" >/dev/null 2>&1; then
+ label=$(docker inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}}' "$model_container")
+ [[ "$label" == "$revision" ]] || fail 'The model container does not belong to this installer.'
+ containers+=("$model_container")
 fi
 if (( purge_models )); then
  for container in santa-claw-qwen36 santa-claw-qwen38 santa-claw-qwen4; do
@@ -150,6 +229,28 @@ if (( purge_models )); then
  done
 fi
 
+if (( reset )); then
+ nemoclaw uninstall --yes --destroy-user-data --gateway nemoclaw 9>&- ||
+  fail 'Native uninstall failed. The installation receipt and workshop data were retained for diagnosis.'
+ remaining=$(docker ps -a --filter label=openshell.ai/sandbox-name --format '{{.Names}}')
+ [[ -z "$remaining" ]] || fail "OpenShell sandbox containers remain: $remaining"
+ hash -r
+ if command -v nemoclaw >/dev/null || command -v openshell >/dev/null; then
+  fail 'Native CLI files remain after uninstall. Inspect them before continuing.'
+ fi
+ for port in $(python3 - "$receipt" <<'PYPORTS'
+import json, sys
+print(*json.load(open(sys.argv[1])).get("ports", [4310, 8000, 8080, 18789]))
+PYPORTS
+ ); do
+  [[ "$port" =~ ^[0-9]+$ ]] || fail 'Invalid port in installation receipt.'
+  listeners=$(ss -H -ltn "sport = :$port") || fail "Could not check port $port."
+  [[ -z "$listeners" ]] || fail "A listener remains on port $port."
+ done
+ "${model_check[@]}" && docker image inspect "$image" >/dev/null ||
+  fail 'Post-reset model cache verification failed.'
+fi
+
 if docker network inspect openshell-docker >/dev/null 2>&1; then
  label=$(docker network inspect --format '{{index .Labels "openshell.ai/managed-by"}}' openshell-docker)
  endpoints=$(docker network inspect --format '{{len .Containers}}' openshell-docker)
@@ -166,4 +267,10 @@ fi
 
 rm -rf -- "$workshop_data"
 rm -f -- "$config/workshop.env" "$receipt" "$state_root/start-sandbox-next-boot"
-echo 'Santa Claw GB10 cleanup complete.'
+if (( reset )); then
+ rm -rf -- "$data_root" "$config" "$checkout/node_modules" "$checkout/dist"
+ # Keep the lock inode in place so a concurrent process can never lock a different file.
+ echo 'Reset complete. Prefetched model weights and image verified. Run bash install.sh to reinstall.'
+else
+ echo 'Santa Claw GB10 cleanup complete.'
+fi
