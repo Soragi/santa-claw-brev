@@ -18,7 +18,7 @@ If Docker is missing, continue to the quick start. The installer can install Doc
 - **Docker socket permission denied.** Run `sudo usermod -aG docker "$(id -un)"`, then sign out and back in. `newgrp docker` can activate membership in a new shell for an immediate check. Docker group membership grants root-level access. [Docker post-install steps](https://docs.docker.com/engine/install/linux-postinstall/)
 - **NVIDIA runtime missing.** If `nvidia-smi` works on the host and `nvidia-ctk` is installed, run `sudo nvidia-ctk runtime configure --runtime=docker`, then `sudo systemctl restart docker` when no workloads are running. Repeat the GPU container check. [NVIDIA Container Toolkit verification](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/sample-workload.html)
 
-Follow the [GB10 quick start](deploy/gb10/README.md) to install local Qwen and open Santa Claw Village on a 128 GB Spark. The managed 128 GB install defaults to Qwen 4 FP8 with a 131,072-token context (128K).
+Follow the [GB10 quick start](deploy/gb10/README.md) to install local Qwen and open Santa Claw Village on a 128 GB Spark. The managed 128 GB install defaults to Qwen 3.6 with a 65,536-token context (64K).
 
 ## Launch on NVIDIA Brev (CPU, hosted inference)
 

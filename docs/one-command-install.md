@@ -21,7 +21,7 @@ Inspect an existing installation without writing to it:
 bash install.sh --check --sandbox santa-claw-gb10
 ```
 
-`--plan` prints the steps. `--check` runs read-only host, native local-route and model tool-call checks; it fails when prerequisites are not installed yet. A first run can download tens of gigabytes. At least 120 GiB of free checkout storage is required. No fixed installation-time promise is made.
+`--plan` prints the steps. `--check` runs read-only host, native local-route and model tool-call checks; it fails when prerequisites are not installed yet. A first run can download tens of gigabytes. At least 100 GiB of free checkout storage is required. No fixed installation-time promise is made.
 
 ## What is pinned
 
@@ -29,11 +29,11 @@ See `config/installer.json` for the exact identities:
 
 - Node 22.23.3 ARM64 archive, verified against its SHA-256.
 - NemoClaw 0.0.137 source commit `f00fb1dafe2113940b89bcd82f0561adf2696a7b` and its OpenShell dependency.
-- Qwen 4 FP8 model revision and immutable ARM64 vLLM image.
-- Context limited to 128K, one concurrent sequence and 0.62 memory utilization.
+- Qwen 3.6 NVFP4 model revision and immutable ARM64 vLLM image.
+- Context limited to 64K, one concurrent sequence and 0.4 memory utilization.
 - Application dependencies through the committed npm lockfile and the pinned browser image.
 
-The default model is `Qwen/Qwen4-35B-A3B-FP8`, pinned at revision `4d35041fcd017a5608bd83bb65388757919d029c` with a 131,072-token context limit. The [manual vLLM recipe](vllm-setup.md) is a separate deployment path. Docker and platform utilities come from the supported OS repositories; their package versions remain under platform maintenance rather than this application's lock.
+The default model is `nvidia/Qwen3.6-35B-A3B-NVFP4`, pinned at revision `491c2f1ea524c639598bf8fa787a93fed5a6fbce` with a 65,536-token context limit. The [manual vLLM recipe](vllm-setup.md) is a separate deployment path. Docker and platform utilities come from the supported OS repositories; their package versions remain under platform maintenance rather than this application's lock.
 
 Santa Claw provisions the pinned vLLM container. NemoClaw attaches OpenClaw to that local server and controls the native gateway lifecycle. Santa remains a user service on the host, where its native terminal, Docker integration and private MCP bridge work without nested Docker or mounting the host Docker socket into an application container.
 

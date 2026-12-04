@@ -7,18 +7,21 @@
   "nodeMinimum": "22.19.0",
   "referenceMemoryGiB": 120,
   "model": {
-    "repository": "Qwen/Qwen4-35B-A3B-FP8",
-    "revision": "4d35041fcd017a5608bd83bb65388757919d029c",
-    "servedName": "Qwen/Qwen4-35B-A3B-FP8",
+    "repository": "nvidia/Qwen3.6-35B-A3B-NVFP4",
+    "revision": "1355db6a052410cfd62085d94b58866fd0f2c3c5",
+    "servedName": "santa-qwen",
     "port": 8000,
-    "maxModelLength": 131072,
+    "maxModelLength": 65536,
     "maxSequences": 1,
     "thinking": false,
     "maxOutputTokens": 12288,
     "workerOutputTokens": 10000
   },
   "runtime": {
-    "image": "vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286"
+    "python": "3.13",
+    "vllm": "0.28.0",
+    "flashinfer": "0.6.16.post3",
+    "cutlassDsl": "4.6.2"
   },
   "validation": "Hardware/dependency profile, not a guarantee of GPU fit or live end-to-end qualification. Validate the native route and full agent workflow on the target device."
 }

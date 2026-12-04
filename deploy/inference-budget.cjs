@@ -5,7 +5,7 @@ module.exports=function inferenceBudget(config,env=process.env){
  const provider=primary.slice(0,slash),id=primary.slice(slash+1),models=config.models?.providers?.[provider]?.models;
  const model=Array.isArray(models)?models.find(m=>m.id===id):null;
  const context=Number(model?.contextWindow)||0,existing=Number(model?.maxTokens)||4096;
- const reference=['Qwen/Qwen4-35B-A3B-FP8','nvidia/Qwen3.6-35B-A3B-NVFP4','santa-qwen'].includes(id);
+ const reference=['nvidia/Qwen3.6-35B-A3B-NVFP4','santa-qwen'].includes(id);
  const ceiling=reference&&context>=32768?Math.max(existing,Math.min(12288,Math.floor(context/2))):existing;
  const workerTokens=Math.min(10000,ceiling,context?Math.max(256,Math.floor(context/3)):4096);
  const patch=model&&ceiling!==existing?{models:models.map(m=>m.id===id?{...m,maxTokens:ceiling}:m)}:{};

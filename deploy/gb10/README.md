@@ -27,7 +27,7 @@ Paste this in the same terminal, then type **y** when asked to continue:
 bash install.sh
 ```
 
-Enter your Spark password when setup asks for sudo. The installer starts **Qwen 4 35B-A3B FP8 with a 131,072-token context (128K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
+Enter your Spark password when setup asks for sudo. The installer starts **Qwen 3.6 35B-A3B NVFP4 with a 65,536-token context (64K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
 
 If you install over SSH, setup runs inside tmux and offers to install it if missing. If SSH drops, reconnect, go back to the repository, and run `bash install.sh` again to reattach to the same setup.
 
@@ -42,7 +42,7 @@ bash install.sh --prefetch-model
 
 This stages the exact Qwen weights and vLLM image. When it finishes, run `bash install.sh`. The installer starts vLLM using the cached snapshot and image. If you already downloaded Qwen yourself, it reuses a complete snapshot of the [pinned revision](../../config/installer.json) under `$HOME/.cache/huggingface/hub` and downloads any missing files. The rest of the workshop still needs internet access during installation. The installer shows bytes downloaded for each file and resumes from the saved offset after a connection drop. If it exits after repeated connection failures, restore the internet connection and rerun the same command to reuse the partial files.
 
-If your own vLLM server is already serving `Qwen/Qwen4-35B-A3B-FP8` on port `8000`, the installer can reuse it and checks local tool calling and vision. The server must be reachable from OpenShell and must start on boot if you want automatic recovery.
+If your own vLLM server is already serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on port `8000`, the installer can reuse it and checks local tool calling and vision. The server must be reachable from OpenShell and must start on boot if you want automatic recovery.
 
 </details>
 

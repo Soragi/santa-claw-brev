@@ -21,7 +21,7 @@ def load_manifest(path, repository, revision):
         raise ValueError('The file manifest does not match the pinned model revision.')
     files = manifest['files']
     if not files or any(
-        not re.fullmatch(r'(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*', name)
+        not re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9_.-]*', name)
         or not isinstance(entry['size'], int) or entry['size'] <= 0
         or not re.fullmatch(r'[a-f0-9]{40}(?:[a-f0-9]{24})?', entry['oid'])
         for name, entry in files.items()
@@ -127,10 +127,9 @@ def populate(repository, revision, cache, files):
                 partial = blobs / (oid + '.incomplete')
                 download_file(base + quote(name), partial, destination, name, entry)
             pointer = snapshot / name
-            pointer.parent.mkdir(parents=True, exist_ok=True)
             staged = pointer.with_name(pointer.name + '.santa-link')
             staged.unlink(missing_ok=True)
-            staged.symlink_to(os.path.relpath(destination, pointer.parent))
+            staged.symlink_to(os.path.relpath(destination, snapshot))
             os.replace(staged, pointer)
     if any(size_of(snapshot / name) != entry['size'] for name, entry in files.items()):
         raise ValueError('The verified snapshot is incomplete.')
