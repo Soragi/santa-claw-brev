@@ -27,7 +27,7 @@ Paste this in the same terminal, then type **y** when asked to continue:
 bash install.sh
 ```
 
-Enter your Spark password when setup asks for sudo. The installer starts **Qwen 3.6 35B-A3B NVFP4 with a 65,536-token context (64K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
+Enter your Spark password when setup asks for sudo. The installer starts **Qwen 4 35B-A3B FP8 with a 131,072-token context (128K)**, sets up OpenClaw, and starts the Village. Wait for **Santa Claw is ready**.
 
 If you install over SSH, setup runs inside tmux and offers to install it if missing. If SSH drops, reconnect, go back to the repository, and run `bash install.sh` again to reattach to the same setup.
 
@@ -42,7 +42,7 @@ bash install.sh --prefetch-model
 
 This stages the exact Qwen weights and vLLM image. When it finishes, run `bash install.sh`. The installer starts vLLM using the cached snapshot and image. If you already downloaded Qwen yourself, it reuses a complete snapshot of the [pinned revision](../../config/installer.json) under `$HOME/.cache/huggingface/hub` and downloads any missing files. The rest of the workshop still needs internet access during installation. The installer shows bytes downloaded for each file and resumes from the saved offset after a connection drop. If it exits after repeated connection failures, restore the internet connection and rerun the same command to reuse the partial files.
 
-If your own vLLM server is already serving `nvidia/Qwen3.6-35B-A3B-NVFP4` on port `8000`, the installer can reuse it and checks local tool calling and vision. The server must be reachable from OpenShell and must start on boot if you want automatic recovery.
+If your own vLLM server is already serving `Qwen/Qwen4-35B-A3B-FP8` on port `8000`, the installer can reuse it and checks local tool calling and vision. The server must be reachable from OpenShell and must start on boot if you want automatic recovery.
 
 </details>
 
@@ -100,7 +100,7 @@ Type `DELETE` to confirm. Cleanup removes the Village service, its saved agents 
 
 For a reinstall with the existing local sandbox, use `nemoclaw list` to find its name, start it if stopped, then run `bash install.sh --reuse-existing --manage-reboots --sandbox NAME` with that name.
 
-To also remove the Santa-managed Qwen 3.6 and 3.8 servers and their downloaded weights, use `bash deploy/gb10/cleanup.sh --purge-models`. Add `--dry-run` to preview it. A retained sandbox using a removed server will need local inference set up again.
+To also remove the Santa-managed Qwen 4, 3.6 and 3.8 servers and their downloaded weights, use `bash deploy/gb10/cleanup.sh --purge-models`. Add `--dry-run` to preview it. A retained sandbox using a removed server will need local inference set up again.
 
 For a full native reset on a dedicated Spark, use [NemoClaw's separate uninstall command](https://docs.nvidia.com/nemoclaw/user-guide/openclaw/manage-sandboxes/operate-sandboxes/uninstall-nemoclaw) before following the fresh-install steps again. Review the sandboxes first because that command can remove other native work.
 
@@ -122,24 +122,43 @@ OpenClaw and the Village start automatically after a normal Spark reboot. Give Q
 
 ### A port is occupied or another OpenClaw deployment is already running
 
-Use a separate checkout on the Spark. The side-by-side installer creates a new
-OpenClaw sandbox called `winter` and starts its own Village on an available
-port. It uses the running local vLLM server and the existing NemoClaw CLI.
+If the standard installer reports an occupied port or detects an existing
+NemoClaw installation, you can deploy a second Village alongside your running
+NemoClaw, OpenClaw, and vLLM services without reimaging the Spark. The
+side-by-side installer reuses the native runtime and local vLLM server. It
+creates a dedicated OpenClaw sandbox, a separate Village service and data
+directory, and selects an available Village port.
+
+Run these commands on the Spark as the user who runs the existing NemoClaw setup:
 
 ```bash
+cd "$HOME" &&
+git clone https://github.com/Soragi/santa-claw-brev.git santa-claw-winter &&
+cd santa-claw-winter &&
 bash deploy/gb10/install-side-by-side.sh winter
 ```
 
-If vLLM uses another host port, set it for this command:
-
-```bash
-NEMOCLAW_VLLM_PORT=8010 bash deploy/gb10/install-side-by-side.sh winter
-```
-
 During onboarding, confirm the new sandbox name and the existing local vLLM
-endpoint. Use the Village and dashboard links printed at the end. You can rerun
-the script from the same checkout to resume. Choose a different name if that
-sandbox already belongs to another deployment.
+endpoint. Use the Village and OpenClaw dashboard links printed for the new
+instance. For an interrupted setup, rerun the script from the same checkout
+with the same sandbox name.
+
+- **Expected one model on the existing local vLLM server.** Check
+  `curl -fsS http://127.0.0.1:8000/v1/models` on the Spark. The script expects
+  exactly one served model. If the server uses another port, pass the actual
+  port, for example:
+  `NEMOCLAW_VLLM_PORT=8010 bash deploy/gb10/install-side-by-side.sh winter`.
+- **That sandbox already exists.** Run `nemoclaw list` and choose an unused
+  name such as `winter-test`. If this script created the sandbox on a previous
+  attempt, resume from the checkout that started it.
+- **Port occupied when resuming.** The installer keeps the ports it saved
+  earlier. Use `ss -ltnp` on the Spark to identify the listener. If the clash
+  is on your laptop's SSH tunnel, pick a different local port in the printed
+  `-L` option and use that local port in your browser.
+- **The Village is slow to return after reboot.** Give the shared model time
+  to load, then check `systemctl --user status santa-claw-gb10-winter` and
+  `journalctl --user -b -u santa-claw-gb10-winter -n 40 --no-pager`. Substitute
+  your sandbox name for `winter` if you chose a different one.
 
 ### NemoClaw works over SSH but the Spark terminal says command not found
 

@@ -8,7 +8,7 @@ Usage: bash deploy/gb10/cleanup.sh [--dry-run] [--purge-models]
 
 Remove the GB10 Village service and its workshop data.
 --dry-run       Show what will be removed.
---purge-models  Also remove the Santa-managed Qwen 3.6 and 3.8 containers and weights.
+--purge-models  Also remove the Santa-managed Qwen 4, 3.6 and 3.8 containers and weights.
 USAGE
 }
 
@@ -85,7 +85,7 @@ PY
 
 printf 'Remove the GB10 Village service, Gift Shop container and workshop data at %s.\n' "$workshop_data"
 if (( purge_models )); then
- echo 'Also remove Santa-managed Qwen 3.6 and 3.8 containers and their local weight caches.'
+ echo 'Also remove Santa-managed Qwen 4, 3.6 and 3.8 containers and their local weight caches.'
 else
  echo 'Keep the Qwen servers and model weights for a reinstall.'
 fi
@@ -103,8 +103,9 @@ if docker container inspect santa-claw-giftshop >/dev/null 2>&1; then
  containers+=(santa-claw-giftshop)
 fi
 if (( purge_models )); then
- for container in santa-claw-qwen36 santa-claw-qwen38; do
+ for container in santa-claw-qwen36 santa-claw-qwen38 santa-claw-qwen4; do
   case "$container" in
+   santa-claw-qwen4) revision=4d35041fcd017a5608bd83bb65388757919d029c ;;
    santa-claw-qwen36) revision=491c2f1ea524c639598bf8fa787a93fed5a6fbce ;;
    santa-claw-qwen38) revision=482ca0f3832238542f8f5295dde86b5f22711d80 ;;
   esac
@@ -140,6 +141,8 @@ if [[ -n "${containers[0]:-}" ]]; then
 fi
 
 if (( purge_models )); then
+ rm -rf -- "$HOME/.cache/huggingface/hub/models--Qwen--Qwen4-35B-A3B-FP8" \
+   "$HOME/.cache/huggingface/hub/.locks/models--Qwen--Qwen4-35B-A3B-FP8"
  for model in Qwen3.6-35B-A3B-NVFP4 Qwen3.8-27B-NVFP4; do
   rm -rf -- "$HOME/models/$model" \
     "$HOME/.cache/huggingface/hub/models--nvidia--$model" \
@@ -151,6 +154,7 @@ if docker network inspect openshell-docker >/dev/null 2>&1; then
  label=$(docker network inspect --format '{{index .Labels "openshell.ai/managed-by"}}' openshell-docker)
  endpoints=$(docker network inspect --format '{{len .Containers}}' openshell-docker)
  if [[ "$label" == openshell && "$endpoints" == 0 ]] &&
+    ! docker container inspect santa-claw-qwen4 >/dev/null 2>&1 &&
     ! docker container inspect santa-claw-qwen36 >/dev/null 2>&1 &&
     ! docker container inspect santa-claw-qwen38 >/dev/null 2>&1 &&
     ! docker container inspect nemoclaw-vllm >/dev/null 2>&1; then

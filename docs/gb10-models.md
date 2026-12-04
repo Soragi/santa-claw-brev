@@ -1,15 +1,17 @@
 # GB10 model profile
 
-The primary reference is the public `nvidia/Qwen3.6-35B-A3B-NVFP4` checkpoint at revision `1355db6a052410cfd62085d94b58866fd0f2c3c5`. Machine-readable assumptions and runtime versions are in [config/gb10.json](../config/gb10.json). The manual launcher uses the same pinned checkpoint and conservative serving parameters.
+The reference is [Qwen 4 35B-A3B FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)
+at revision `4d35041fcd017a5608bd83bb65388757919d029c`. The installer, prefetch and manual launcher use the same
+[pinned checkpoint and image](../config/installer.json).
 
-- Linux ARM64 DGX Spark / GB10, compute capability 12.1.
-- A compatible CUDA driver and NVFP4/FlashInfer build. The documented Python 3.13 / vLLM 0.28.0 / FlashInfer 0.6.16.post3 / CUTLASS 4.6.2 dependencies were metadata-resolved for Linux ARM64/glibc 2.39 and CUDA 13.0; that does not prove runtime kernels or throughput.
-- Default alias `santa-qwen`, 65,536-token context, one sequence, thinking disabled. These are starting settings, not a guaranteed memory/latency budget.
-- Reference memory class: nominal 128 GB unified memory. The available model budget is smaller after OS, containers and other workloads. The active MoE parameter count does not size the entire weight allocation.
+- Linux ARM64 DGX Spark / GB10 with 128 GB unified memory.
+- 131,072-token context, one concurrent sequence, and FP8 KV cache.
+- Qwen 4 tool and reasoning parsers, with the n-gram table offloaded to SSD.
+- About 60 GB of model files, plus the vLLM image and installation headroom.
 
-An existing server may serve the same checkpoint under its full repository ID. Set `SANTA_LOCAL_MODEL` to its exact `/v1/models` ID instead of renaming or restarting it. A first profile launch can download weights; the app and `prepare:gb10` do not.
-
-A smaller-memory Spark needs a capacity-qualified native profile or different model/settings. Do not assume that the same context, backend or quantization works on all NVIDIA GPUs. Native NemoClaw’s current hardware-qualified serving catalog is a separate maintained option.
+For an existing server, use its exact served ID from `/v1/models`. Verify
+memory fit, structured tool calls, image input, and native inference on the
+target Spark before the workshop.
 
 ## Alternative local models
 

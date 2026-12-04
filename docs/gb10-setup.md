@@ -38,12 +38,12 @@ An older `nemoclaw help` showing only `connect`, `status` and legacy setup comma
 Do not start another model when port 8000 is occupied. Verify its identity and tools, then set the actual served ID:
 
 ```bash
-export SANTA_LOCAL_MODEL=nvidia/Qwen3.6-35B-A3B-NVFP4
+export SANTA_LOCAL_MODEL=Qwen/Qwen4-35B-A3B-FP8
 export SANTA_SANDBOX=your-existing-local-sandbox
 npm run verify:gb10
 ```
 
-That model ID is an example of an existing server that uses the repository name; a new reference launch serves `santa-qwen` instead. Discovery must match the selected sandbox’s recorded model. The app reads the named sandbox’s provider/model; local-only mode requires a verified local route.
+The reference launcher serves that model ID. Discovery must match the selected sandbox’s recorded model. The app reads the named sandbox’s provider/model; local-only mode requires a verified local route.
 
 For a fresh sandbox, use `npm run onboard:gb10` with a fresh `SANTA_SANDBOX`. It invokes local-vLLM onboarding and refuses an existing name. Native setup may download sandbox images. Model installation/download is a separate explicit step, not something ordinary app startup does.
 

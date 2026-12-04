@@ -31,7 +31,8 @@ test('prefetch and managed vLLM startup reuse a complete pinned cache without do
   const modelCache = path.join(dir, '.cache/huggingface/hub', 'models--' + model.repository.replace('/', '--'));
   const snapshot = path.join(modelCache, 'snapshots', model.revision);
   mkdirSync(snapshot, { recursive: true });
-  const shard = 'model-00001-of-00001.safetensors';
+  const shard = 'tokenizer-compat/tokenizer.json';
+  mkdirSync(path.join(snapshot, 'tokenizer-compat'));
   const oid = createHash('sha256').update('fixture').digest('hex');
   writeFileSync(path.join(snapshot, shard), 'fixture');
   mkdirSync(path.join(dir, 'config'));
@@ -53,7 +54,7 @@ case "$1 $2" in
       printf '%s\\n' "${model.revision} ${model.image}" ;;
     *Config.Cmd*) case "$MODEL_CONTAINER_MODE" in
       legacy) echo '/root/.cache/huggingface/hub/models--${model.repository.replace('/', '--')}/snapshots/${model.revision}' ;;
-      working) echo '/usr/local/bin/vllm' ;;
+      working) echo 'serve' ;;
       *) echo 'custom-command' ;;
     esac ;;
     *) exit 6 ;;
@@ -67,7 +68,7 @@ esac
 `);
   stub('ss', 'if [[ "${PORT_OCCUPIED:-0}" = 1 ]]; then echo LISTEN; fi\n');
   stub('curl', `if [[ "$*" = *'/v1/models'* ]]; then
-  printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 65536 }] })}'
+  printf '%s\\n' '${JSON.stringify({ data: [{ id: model.repository, max_model_len: 131072 }] })}'
   exit
 fi
 printf 'curl %s\\n' "$*" >> "$LOG"
@@ -84,15 +85,9 @@ printf '200'
 
   const installed = run(script);
   assert.equal(installed.status, 0, installed.stderr);
-  assert.match(installed.calls, /run -d .*--pull=never.*\/usr\/local\/bin\/vllm serve .*--max-model-len 65536/);
-  assert.match(installed.calls, /--quantization modelopt .*--attention-backend flashinfer --moe-backend marlin/);
+  assert.match(installed.calls, /run -d .*--pull=never.*--entrypoint vllm .* serve .*--max-model-len 131072/);
+  assert.match(installed.calls, /--tool-call-parser qwen4 --reasoning-parser qwen4/);
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
-
-  env.MODEL_CONTAINER_MODE = 'legacy';
-  const replacement = run(script);
-  assert.equal(replacement.status, 0, replacement.stderr);
-  assert.match(replacement.calls, /rm -f owned-container\n[\s\S]*run -d .*\/usr\/local\/bin\/vllm serve/);
-  assert.doesNotMatch(replacement.calls, /(^|\n)pull |run --rm/);
 
   env.MODEL_CONTAINER_MODE = 'working';
   const existing = run(script);

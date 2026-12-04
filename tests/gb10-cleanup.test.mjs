@@ -21,11 +21,11 @@ function fixture(t) {
   const envFile = path.join(home, '.config/santa-claw-gb10/workshop.env');
   const receipt = path.join(state, 'installation.json');
   const kept = path.join(home, '.cache/huggingface/hub/models--another--model');
-  const cachePaths = models.flatMap(model => [
+  const cachePaths = [path.join(home, '.cache/huggingface/hub/models--Qwen--Qwen4-35B-A3B-FP8'), ...models.flatMap(model => [
     path.join(home, 'models', model),
     path.join(home, '.cache/huggingface/hub', 'models--nvidia--' + model),
     path.join(home, '.cache/huggingface/hub/.locks', 'models--nvidia--' + model)
-  ]);
+  ])];
   function write(file, content = 'fixture') {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, content);
@@ -54,13 +54,14 @@ case "$1 \${2:-}" in
  'info ') ;;
  'container inspect')
   case "$3" in
-   santa-claw-giftshop|santa-claw-qwen36|santa-claw-qwen38) [[ ! -e "$HOME/\${3}.removed" ]] ;;
+   santa-claw-giftshop|santa-claw-qwen36|santa-claw-qwen38|santa-claw-qwen4) [[ ! -e "$HOME/\${3}.removed" ]] ;;
    *) exit 1 ;;
   esac ;;
  'inspect --format')
   case "$4" in
    santa-claw-giftshop) echo giftshop ;;
    santa-claw-qwen36) echo "\${MODEL_LABEL:-491c2f1ea524c639598bf8fa787a93fed5a6fbce}" ;;
+   santa-claw-qwen4) echo 4d35041fcd017a5608bd83bb65388757919d029c ;;
    santa-claw-qwen38) echo 482ca0f3832238542f8f5295dde86b5f22711d80 ;;
    *) exit 1 ;;
   esac ;;
@@ -92,7 +93,7 @@ test('GB10 cleanup previews and requires explicit confirmation before deleting',
   const f = fixture(t);
   const preview = f.run(['--dry-run', '--purge-models'], '');
   assert.equal(preview.status, 0, preview.stderr);
-  assert.match(preview.stdout, /Qwen 3\.6 and 3\.8/);
+  assert.match(preview.stdout, /Qwen 4, 3\.6 and 3\.8/);
   assert.equal(preview.calls, '');
   const cancel = f.run([], 'no\n');
   assert.equal(cancel.status, 1);
@@ -116,11 +117,11 @@ test('GB10 cleanup removes the Village and Gift Shop while preserving weights an
   assert.ok([...f.cachePaths, f.kept].every(existsSync));
 });
 
-test('GB10 model purge deletes both owned versions before removing an empty OpenShell network', t => {
+test('GB10 model purge deletes owned current and legacy versions before removing an empty OpenShell network', t => {
   const f = fixture(t);
   const result = f.run(['--purge-models']);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.calls, /docker rm -f santa-claw-giftshop\ndocker rm -f santa-claw-qwen36\ndocker rm -f santa-claw-qwen38\n/);
+  assert.match(result.calls, /docker rm -f santa-claw-giftshop\ndocker rm -f santa-claw-qwen36\ndocker rm -f santa-claw-qwen38\ndocker rm -f santa-claw-qwen4\n/);
   assert.match(result.calls, /docker network rm openshell-docker/);
   assert.ok(f.cachePaths.every(p => !existsSync(p)));
   assert.ok(existsSync(f.kept));

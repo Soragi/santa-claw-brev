@@ -3,7 +3,6 @@ set -euo pipefail
 umask 077
 
 checkout=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-name=santa-claw-qwen36
 mode=${1:-start}
 [[ $# -le 1 && ( "$mode" = start || "$mode" = --prefetch ) ]] || {
  echo 'Usage: install-gb10-model.sh [--prefetch]' >&2
@@ -19,13 +18,14 @@ with open(sys.argv[1]) as source:
 model = config['managedModel']
 args = config['serveArguments']
 context = args[args.index('--max-model-len') + 1]
-print(model['repository'], model['revision'], model['image'], context, *args, sep='\n')
+print(model['repository'], model['revision'], model['image'], context, model['container'], *args, sep='\n')
 PY
 )
 repo=${model_spec[0]}
 revision=${model_spec[1]}
 image=${model_spec[2]}
 context=${model_spec[3]}
+name=${model_spec[4]}
 [[ "$repo" =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$ && "$revision" =~ ^[0-9a-f]{40}$ && "$image" =~ @sha256:[0-9a-f]{64}$ ]]
 cache="$HOME/.cache/huggingface"
 repo_cache="hub/models--${repo//\//--}"
@@ -80,13 +80,7 @@ if existing_id=$(docker container inspect --format '{{.Id}}' "$name" 2>/dev/null
   exit 1
  fi
  command=$(docker inspect --format '{{if .Config.Cmd}}{{index .Config.Cmd 0}}{{end}}' "$existing_id")
- if [ "$command" = "$model_path" ]; then
-  # The first Qwen 3.6 installer passed a model directory as an executable.
-  # Replace only that installer-owned container. The mounted cache is untouched.
-  echo 'Replacing the installer-owned Qwen container with its corrected startup command.'
-  docker rm -f "$existing_id" >/dev/null
-  existing_id=''
- elif [ "$command" != /usr/local/bin/vllm ]; then
+ if [ "$command" != serve ]; then
   echo "Santa Claw: $name has an unexpected startup command. Its configuration was preserved." >&2
   exit 1
  fi
@@ -109,13 +103,9 @@ else
  docker run -d --init --pull=never --name "$name" --label "$owner_label=$revision" --restart unless-stopped \
   --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   -p "127.0.0.1:$port:8000" -p "$bridge:$port:8000" \
-  -v "$cache:/root/.cache/huggingface:ro" -e HF_HUB_OFFLINE=1 "$image" \
-  /usr/local/bin/vllm serve "$model_path" --host 0.0.0.0 --port 8000 \
-  --served-model-name "$repo" "${model_spec[@]:4}" \
-  --dtype auto --quantization modelopt --kv-cache-dtype fp8 \
-  --attention-backend flashinfer --moe-backend marlin --load-format fastsafetensors \
-  --enable-chunked-prefill --async-scheduling --enable-prefix-caching \
-  --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3 >/dev/null
+  -v "$cache:/root/.cache/huggingface:ro" -e HF_HUB_OFFLINE=1 -e VLLM_USE_RUST_FRONTEND=1 \
+  --entrypoint vllm "$image" serve "$model_path" --host 0.0.0.0 --port 8000 \
+  --served-model-name "$repo" "${model_spec[@]:5}" >/dev/null
 fi
 echo "Waiting for $repo on vLLM. First startup can take several minutes."
 for ((attempt=0; attempt<180; attempt++)); do
