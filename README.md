@@ -23,7 +23,8 @@ Follow the [GB10 quick start](deploy/gb10/README.md) to install local Qwen and o
 ## Deploy on NVIDIA Brev with RTX PRO 6000
 
 Start an Ubuntu x86-64 Brev VM with one RTX PRO 6000 Blackwell (96 GB VRAM).
-In the VM terminal, run:
+Connect from your laptop with `brev shell YOUR_INSTANCE_NAME`. In that
+SSH session, run:
 
 ```bash
 git clone https://github.com/Soragi/santa-claw-brev.git

@@ -9,8 +9,8 @@ enter_gb10_install_session(){
    read -r -p 'Continue? [y/N] ' reply
    [[ "$reply" = [yY] || "$reply" = yes ]] || fail 'Cancelled. Install in a terminal on the Spark or run setup again to install tmux.'
   fi
-  sudo apt-get update
-  sudo apt-get install -y --no-install-recommends tmux
+  host_sudo apt-get update
+  host_sudo apt-get install -y --no-install-recommends tmux
  fi
  echo 'Running setup in tmux. If SSH drops, reconnect and rerun bash install.sh to reattach.'
  exec tmux new-session -A -s santa-gb10-setup -c "$SANTA_CHECKOUT" /usr/bin/bash -c '

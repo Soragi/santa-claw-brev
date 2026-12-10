@@ -12,6 +12,13 @@ SANTA_MANAGE_REBOOTS=0
 SANTA_NAME=santa-claw-gb10
 SANTA_ORIGINAL_ARGS=("$@")
 fail(){ echo "Santa Claw: $*" >&2; exit 1; }
+host_sudo(){
+ if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
+  sudo -n "$@" || fail 'The Brev VM could not run the required privileged command. Connect with brev shell from your laptop and use an Ubuntu VM with working Docker and passwordless sudo.'
+ else
+  sudo "$@"
+ fi
+}
 exact_local_model_is_serving(){
  curl --noproxy '*' --fail --silent --max-time 5 "http://127.0.0.1:${NEMOCLAW_VLLM_PORT:-8000}/v1/models" |
   python3 -c 'import json,sys
@@ -165,23 +172,26 @@ fi
 [ -r /etc/os-release ] || fail 'Cannot identify the host operating system.'
 . /etc/os-release
 [[ "${ID:-}" = ubuntu || "${ID_LIKE:-}" == *ubuntu* || "${ID_LIKE:-}" == *debian* ]] || fail 'Use the supported Ubuntu/DGX OS baseline.'
-if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
+if [ "$SANTA_MODE" = install ] && [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
  # Brev can open a terminal without a PAM login or a user bus in its environment.
  uid=$(id -u)
- export XDG_RUNTIME_DIR="/run/user/$uid"
- export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
  if ! systemctl --user show-environment >/dev/null 2>&1; then
-  echo 'Starting the systemd user session for this Brev VM. Sudo may ask for your password.'
-  sudo loginctl enable-linger "$(id -un)" &&
-   sudo systemctl start "user@$uid.service" ||
-   fail 'Could not start the systemd user session. Use an Ubuntu Brev VM with systemd and sudo access.'
+  export XDG_RUNTIME_DIR="/run/user/$uid"
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+ fi
+ if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo 'Starting the systemd user session for this Brev VM.'
+  host_sudo loginctl enable-linger "$(id -un)"
+  host_sudo systemctl start "user@$uid.service"
   for ((attempt=0; attempt<15; attempt++)); do
    if systemctl --user show-environment >/dev/null 2>&1; then break; fi
    sleep 1
   done
  fi
 fi
-systemctl --user show-environment >/dev/null 2>&1 || fail 'A working systemd user session is required. Log in normally as the workshop user, then retry.'
+if [ "$SANTA_MODE" = install ]; then
+ systemctl --user show-environment >/dev/null 2>&1 || fail 'A working systemd user session is required. On Brev, reconnect with brev shell from your laptop.'
+fi
 . "$SANTA_CHECKOUT/deploy/gb10-install-session.sh"
 enter_gb10_install_session "${SANTA_ORIGINAL_ARGS[@]}"
 SANTA_UNIT="$HOME/.config/systemd/user/$SANTA_SERVICE.service"
@@ -243,7 +253,7 @@ PY
    export SANTA_SANDBOX="$SANTA_NAME"
    export SANTA_ALLOW_CLOUD_INFERENCE=0
    if [ -n "${SANTA_GB10_BOOT_STATE:-}" ]; then
-    sudo loginctl enable-linger "$(id -un)"
+    host_sudo loginctl enable-linger "$(id -un)"
     node "$SANTA_CHECKOUT/deploy/install-user-service.mjs"
    fi
    node "$SANTA_CHECKOUT/deploy/check-gb10.mjs" --stage runtime --smoke
@@ -293,7 +303,7 @@ trap cleanup EXIT
 [ ! -L "$SANTA_RECEIPT" ] && [ ! -L "$SANTA_NODE_ROOT" ] || fail 'Unexpected symlink in installer-owned paths.'
 record(){ python3 "$SANTA_CHECKOUT/deploy/install-receipt.py" write "$SANTA_RECEIPT" "$SANTA_CHECKOUT" "$SANTA_NAME" "$SANTA_REUSE" "$1"; }
 
-if [ "$SANTA_MODE" = install ]; then
+if [ "$SANTA_MODE" = install ] && [ "$SANTA_DEPLOYMENT_PROFILE" != brev-rtx6000 ]; then
  echo 'Setup needs sudo to configure the system services. Enter your password now if prompted.'
  sudo -v || fail 'Could not authorize sudo. Start setup in a terminal where you can enter your password.'
  # Reuse the terminal's sudo timestamp during this install. The refresher never
@@ -315,16 +325,16 @@ for pair in "${SANTA_REQUIRED_TOOLS[@]}"; do
  SANTA_CMD="${pair%%:*}"; command -v "$SANTA_CMD" >/dev/null || SANTA_PACKAGES+=("${pair#*:}")
 done
 [ -f /etc/ssl/certs/ca-certificates.crt ] || SANTA_PACKAGES+=(ca-certificates)
-if [ "${#SANTA_PACKAGES[@]}" -gt 0 ]; then sudo apt-get update; sudo apt-get install -y --no-install-recommends "${SANTA_PACKAGES[@]}"; fi
+if [ "${#SANTA_PACKAGES[@]}" -gt 0 ]; then host_sudo apt-get update; host_sudo apt-get install -y --no-install-recommends "${SANTA_PACKAGES[@]}"; fi
 if ! command -v docker >/dev/null; then
- sudo apt-get update
- sudo apt-get install -y docker.io
- sudo systemctl enable --now docker
+ host_sudo apt-get update
+ host_sudo apt-get install -y docker.io
+ host_sudo systemctl enable --now docker
 fi
 if ! docker info >/dev/null 2>&1; then
- sudo docker info >/dev/null 2>&1 || fail 'Docker daemon is unavailable. Repair it using the platform guide, then rerun.'
+ host_sudo docker info >/dev/null || fail 'Docker daemon is unavailable. Repair it using the platform guide, then rerun.'
  SANTA_LOGIN_USER="$(id -un)"
- if ! id -nG "$SANTA_LOGIN_USER" | tr ' ' '\n' | grep -qx docker; then sudo usermod -aG docker "$SANTA_LOGIN_USER"; fi
+ if ! id -nG "$SANTA_LOGIN_USER" | tr ' ' '\n' | grep -qx docker; then host_sudo usermod -aG docker "$SANTA_LOGIN_USER"; fi
  # Activate the newly granted group only for this installer; quote every argument.
  printf -v SANTA_REEXEC '%q ' bash "$SANTA_CHECKOUT/install.sh" "${SANTA_ORIGINAL_ARGS[@]}" --yes
  stop_sudo_refresh
@@ -335,11 +345,16 @@ if [ "$SANTA_MODE" = prefetch ]; then
  bash "$SANTA_CHECKOUT/deploy/install-gb10-model.sh" --prefetch
  exit 0
 fi
+if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ] &&
+   [ -n "${SANTA_GB10_BOOT_STATE:-}" ] &&
+   [ "$(loginctl show-user "$(id -u)" -p Linger --value 2>/dev/null)" != yes ]; then
+ host_sudo loginctl enable-linger "$(id -un)"
+fi
 if ! docker info --format '{{json .Runtimes}}' | grep -q 'nvidia'; then
  [ -z "$(docker ps -q)" ] || fail 'GPU container runtime needs configuration but containers are running. They were not stopped.'
- command -v nvidia-ctk >/dev/null || { sudo apt-get update; sudo apt-get install -y nvidia-container-toolkit; }
- sudo nvidia-ctk runtime configure --runtime=docker
- sudo systemctl restart docker
+ command -v nvidia-ctk >/dev/null || { host_sudo apt-get update; host_sudo apt-get install -y nvidia-container-toolkit; }
+ host_sudo nvidia-ctk runtime configure --runtime=docker
+ host_sudo systemctl restart docker
 fi
 if [ -f "$SANTA_RECEIPT" ]; then
  load_ports
@@ -378,6 +393,7 @@ if [ "$SANTA_REUSE" != 1 ]; then
  unset NEMOCLAW_VLLM_MODEL NEMOCLAW_VLLM_EXTRA_ARGS_JSON
  export NEMOCLAW_SANDBOX_NAME="$SANTA_NAME"
  export NEMOCLAW_SINGLE_SESSION=1 NEMOCLAW_NON_INTERACTIVE=1 NEMOCLAW_NON_INTERACTIVE_SUDO_MODE=prompt NEMOCLAW_ACCEPT_THIRD_PARTY_SOFTWARE=1
+ if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then unset NEMOCLAW_NON_INTERACTIVE_SUDO_MODE; fi
  record native
  if ! command -v nemoclaw >/dev/null; then
   export SANTA_LOCAL_MODEL="$(pin managedModel.repository)"
@@ -454,7 +470,7 @@ npm run build
 # Verify actual sandbox execution separately from the model's tool-call format.
 nemoclaw "$SANTA_NAME" exec --no-tty --timeout 20 -- node -e 'console.log("SANTA_SANDBOX_OK")' | grep -q SANTA_SANDBOX_OK || fail 'Native sandbox execution failed.'
 record service
-sudo loginctl enable-linger "$(id -un)"
+if [ "$SANTA_DEPLOYMENT_PROFILE" != brev-rtx6000 ]; then host_sudo loginctl enable-linger "$(id -un)"; fi
 npm run service:install
 # Readiness must succeed through an authenticated managed local route as well.
 node deploy/installer-verify.mjs
@@ -463,6 +479,6 @@ echo 'Santa Claw is ready.'
 print_access_links
 cat <<DONE
 Private workshop data: $SANTA_DATA
-Native credentials remain on this Spark. Configure Telegram through the secure UI.
+Native credentials remain on this host. Configure Telegram through the secure UI.
 First installation needs internet; model weights and image caches are reused on reruns.
 DONE

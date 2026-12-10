@@ -37,15 +37,16 @@ if(bootState){
  if(existing&&!existing.startsWith(header))throw Error('A different shutdown hook is already installed for this user.');
  const hook=header+`[Unit]\nDescription=Stop the Santa Claw sandbox before Docker shutdown\nAfter=docker.service docker.socket user@${uid}.service\n\n[Service]\nType=oneshot\nUser=${uid}\nRemainAfterExit=yes\nNoNewPrivileges=true\nUMask=0077\nEnvironmentFile=-/etc/nemoclaw/gateway-management.env\nEnvironmentFile=${quoted(path.join(dir,"workshop.env"))}\nEnvironment=${quoted('PATH='+servicePath)}\nEnvironment=${quoted('SANTA_SANDBOX='+name)}\nEnvironment=${quoted('SANTA_GB10_BOOT_STATE='+bootState)}\nExecStart=/usr/bin/true\nExecStop=:/usr/bin/bash ${quoted(path.join(root,'deploy/gb10-sandbox-boot.sh'))} stop\nTimeoutStopSec=60\n\n[Install]\nWantedBy=multi-user.target\n`;
  const tmp=await mkdtemp(path.join(os.tmpdir(),'santa-shutdown-'));
+ const sudo=args=>execFileSync('sudo',brevRtx?['-n',...args]:args,{stdio:'inherit'});
  try{
   const unitFile=path.join(tmp,hookName);
   await writeFile(unitFile,hook,{mode:0o600});
   await exec('systemd-analyze',['verify',unitFile]);
   if(existing!==hook){
-   execFileSync('sudo',['install','-m','0644','--',unitFile,destination],{stdio:'inherit'});
-   execFileSync('sudo',['systemctl','daemon-reload'],{stdio:'inherit'});
+   sudo(['install','-m','0644','--',unitFile,destination]);
+   sudo(['systemctl','daemon-reload']);
   }
-  execFileSync('sudo',['systemctl','enable','--now',hookName],{stdio:'inherit'});
+  sudo(['systemctl','enable','--now',hookName]);
  }finally{await rm(tmp,{recursive:true,force:true});}
 }
 const directory=v=>{if(/[\r\n\0]/.test(v)||/\s$/.test(v))throw Error('Invalid checkout path');return v.replaceAll('%','%%');};
@@ -62,4 +63,4 @@ while(Date.now()<deadline){
  await new Promise(resolve=>setTimeout(resolve,500));
 }
 if(!healthy)throw Error(`Service HTTP readiness failed. Inspect journalctl --user -u ${service}.`);
-console.log(`Installed ${serviceFile} for the current Spark user.`);
+console.log(`Installed ${serviceFile} for the current workshop user.`);

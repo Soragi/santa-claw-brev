@@ -6,9 +6,15 @@ Choose an image with a working NVIDIA driver and NVIDIA Container Toolkit.
 Run `nvidia-smi` in the VM terminal to confirm the GPU is visible. The
 installation runs local inference and needs no NVIDIA Build API key.
 
-## Install from the VM terminal
+## Connect and install
 
-As the regular VM user with sudo access, run:
+On your laptop, connect using the Brev CLI:
+
+```bash
+brev shell YOUR_INSTANCE_NAME
+```
+
+In that SSH session, run:
 
 ```bash
 git clone https://github.com/Soragi/santa-claw-brev.git
@@ -21,6 +27,14 @@ image and Qwen 3.6 NVFP4 at 64K with one active sequence. It validates
 structured tool calls and image inference through the local runtime before
 reporting success. The serving flags are based on the
 [RTX PRO 6000 vLLM recipe](https://recipes.vllm.ai/Qwen/Qwen3.6-35B-A3B?hardware=rtx_pro_6000&variant=nvfp4).
+
+The standard Ubuntu VM provides passwordless sudo for required system
+commands. The installer uses it directly, so you only need to answer the
+installation consent prompt. If you see a systemd user-session or sudo
+error in a notebook terminal, reconnect via `brev shell` and retry.
+Check the SSH session with `sudo -n true` and
+`systemctl --user show-environment >/dev/null`. If either still fails, ask
+the instance owner to check the VM image and account permissions.
 
 For a preview, run `bash install.sh --brev --plan`. To stage only the pinned
 image and weights, run `bash install.sh --brev --prefetch-model`. To resume,
@@ -47,8 +61,3 @@ docker ps -a --filter name=santa-claw-qwen36
 The service name is shared with the Spark installer for compatibility with
 existing service tooling. The legacy CPU Launchable has its own
 [setup guide](brev-launchable.md).
-
-If setup reports that a working systemd user session is required, pull the
-latest installer and retry. The Brev installer connects to the VM user's
-systemd bus and starts it using sudo if needed. If that still fails, inspect
-`sudo systemctl status "user@$(id -u).service" --no-pager` in the VM terminal.
