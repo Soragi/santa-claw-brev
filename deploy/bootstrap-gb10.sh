@@ -165,6 +165,22 @@ fi
 [ -r /etc/os-release ] || fail 'Cannot identify the host operating system.'
 . /etc/os-release
 [[ "${ID:-}" = ubuntu || "${ID_LIKE:-}" == *ubuntu* || "${ID_LIKE:-}" == *debian* ]] || fail 'Use the supported Ubuntu/DGX OS baseline.'
+if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
+ # Brev can open a terminal without a PAM login or a user bus in its environment.
+ uid=$(id -u)
+ export XDG_RUNTIME_DIR="/run/user/$uid"
+ export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+ if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo 'Starting the systemd user session for this Brev VM. Sudo may ask for your password.'
+  sudo loginctl enable-linger "$(id -un)" &&
+   sudo systemctl start "user@$uid.service" ||
+   fail 'Could not start the systemd user session. Use an Ubuntu Brev VM with systemd and sudo access.'
+  for ((attempt=0; attempt<15; attempt++)); do
+   if systemctl --user show-environment >/dev/null 2>&1; then break; fi
+   sleep 1
+  done
+ fi
+fi
 systemctl --user show-environment >/dev/null 2>&1 || fail 'A working systemd user session is required. Log in normally as the workshop user, then retry.'
 . "$SANTA_CHECKOUT/deploy/gb10-install-session.sh"
 enter_gb10_install_session "${SANTA_ORIGINAL_ARGS[@]}"

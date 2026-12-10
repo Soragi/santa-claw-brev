@@ -47,3 +47,8 @@ docker ps -a --filter name=santa-claw-qwen36
 The service name is shared with the Spark installer for compatibility with
 existing service tooling. The legacy CPU Launchable has its own
 [setup guide](brev-launchable.md).
+
+If setup reports that a working systemd user session is required, pull the
+latest installer and retry. The Brev installer connects to the VM user's
+systemd bus and starts it using sudo if needed. If that still fails, inspect
+`sudo systemctl status "user@$(id -u).service" --no-pager` in the VM terminal.
