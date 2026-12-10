@@ -20,21 +20,20 @@ If Docker is missing, continue to the quick start. The installer can install Doc
 
 Follow the [GB10 quick start](deploy/gb10/README.md) to install local Qwen and open Santa Claw Village on a 128 GB Spark. The managed 128 GB install defaults to Qwen 3.6 with a 65,536-token context (64K).
 
-## Launch on NVIDIA Brev (CPU, hosted inference)
+## Deploy on NVIDIA Brev with RTX PRO 6000
 
-[Launch Santa Claw on Brev](https://brev.nvidia.com/launchable/deploy/now?launchableID=env-3MHFwePd3IP0qooURV1nIBbtjp9)
+Start an Ubuntu x86-64 Brev VM with one RTX PRO 6000 Blackwell (96 GB VRAM).
+In the VM terminal, run:
 
-Launch a CPU VM and open **Set up Santa Claw**. Choose Hermes or OpenClaw, keep the recommended NVIDIA Nemotron model or enter a compatible model ID, and enter your NVIDIA Build API key. Click **Start my workshop**. Once ready, open **Enter Santa Claw Village** on your instance page.
+```bash
+git clone https://github.com/Soragi/santa-claw-brev.git
+cd santa-claw-brev
+bash install.sh --brev
+```
 
-Organizers can configure setup, village and native dashboard Secure Links using the [Launchable guide](docs/brev-launchable.md).
-
-### Your first challenge on Brev
-
-1. Open **Santa Claw Village** from the Brev instance page after submitting the setup form. Leave the village page open while installation runs. If it says **Installation stopped**, open **Set up Santa Claw** for the failure details.
-2. Enter the village and select the **Post Office**. Create a dedicated mail agent, give it a name, and write its instructions. Tell it which facts in the original letter must match the reply.
-3. Choose its MCP permissions and test the boundaries. If a selection is incorrect, adjust it and retry the quiz.
-4. Compare ten proposed replies with their source letters. Approve the five accurate replies and reject the five incorrect ones. Check the child's name, requested gift, and any delivery promise.
-5. Click **Deploy Agent**. A score of at least **5/6** on the model check qualifies the agent. Watch it handle a letter autonomously, then use bulk send to clear the remaining queue. The Post Office shows a green check when the challenge is complete.
+The installer runs Qwen 3.6 at 64K locally and sets up NemoClaw, OpenShell,
+OpenClaw, and the Village. Follow the [Brev GPU deployment guide](docs/brev-rtx-install.md)
+to check prerequisites and open both dashboards.
 
 ## Workshop
 

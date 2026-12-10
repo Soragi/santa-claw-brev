@@ -5,5 +5,6 @@
   "managedModel": {"container":"santa-claw-qwen36","slug":"qwen3.6-35b-a3b-nvfp4","repository":"nvidia/Qwen3.6-35B-A3B-NVFP4","revision":"491c2f1ea524c639598bf8fa787a93fed5a6fbce","image":"nvcr.io/nvidia/vllm@sha256:9204569b17ee4c0eff75194b8e6e458479c8aee18953b5ab9cf359fcdac659e2"},
   "minimumMemoryGiB":100,
   "minimumDiskGiB":100,
-  "serveArguments":["--max-model-len","65536","--max-num-seqs","1","--max-num-batched-tokens","8192","--gpu-memory-utilization","0.4"]
+  "serveArguments":["--max-model-len","65536","--max-num-seqs","1","--max-num-batched-tokens","8192","--gpu-memory-utilization","0.4"],
+  "brevRtx": {"nodeSha256":"df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de","image":"vllm/vllm-openai@sha256:2286e8533ca8b6bc777594bae30524f1426ba46ca21797524e06df6a94b06635","minimumMemoryGiB":32,"serveArguments":["--trust-remote-code","--quantization","modelopt_fp4","--kv-cache-dtype","fp8","--block-size","128","--moe-backend","marlin","--attention-backend","flashinfer","--attention-config","{\"use_trtllm_attention\":true}","--max-num-seqs","1","--max-num-batched-tokens","8192","--async-scheduling","--enable-chunked-prefill","--enable-prefix-caching","--load-format","fastsafetensors","--tensor-parallel-size","1","--enable-auto-tool-choice","--tool-call-parser","qwen3_coder","--reasoning-parser","qwen3","--mm-encoder-tp-mode","data","--max-model-len","65536","--gpu-memory-utilization","0.75"]}
 }

@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 SANTA_CHECKOUT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 SANTA_MODE=install
+SANTA_DEPLOYMENT_PROFILE=gb10
 SANTA_ACCEPT=0
 SANTA_AUTO_PORTS=0
 SANTA_INSTANCE=
@@ -23,10 +24,11 @@ except (KeyError,TypeError,ValueError):
 while [ "$#" -gt 0 ]; do
  case "$1" in
  --help|-h) cat <<'HELP'
-Usage: bash install.sh [--check | --plan | --prefetch-model] [--yes] [--sandbox NAME] [--reuse-existing [--manage-reboots]]
+Usage: bash install.sh [--brev] [--check | --plan | --prefetch-model] [--yes] [--sandbox NAME] [--reuse-existing [--manage-reboots]]
 
 Default: inspect a supported GB10, confirm once, install pinned user tools and
 native local inference, build Santa Claw and install its background service.
+--brev              Install on an x86-64 Brev VM with one RTX PRO 6000 Blackwell.
 --check             Read-only hardware/dependency report; never installs anything.
 --plan              Print the pinned installation steps without modifying the host.
 --prefetch-model    Download the pinned 128 GB model and vLLM image without starting Santa Claw.
@@ -44,6 +46,7 @@ Existing services and models are never stopped/replaced. Rerun an interrupted
 owned installation to resume. Keep this checkout at its release path.
 HELP
  exit 0;;
+ --brev) SANTA_DEPLOYMENT_PROFILE=brev-rtx6000;;
  --check) SANTA_MODE=check;;
  --plan) SANTA_MODE=plan;;
  --prefetch-model) SANTA_MODE=prefetch;;
@@ -73,11 +76,20 @@ command -v python3 >/dev/null || fail 'Python 3 is missing. Install the supporte
 pin(){ python3 -c 'import json,sys;v=json.load(open(sys.argv[1]));
 for k in sys.argv[2].split("."):v=v[k]
 print(json.dumps(v,separators=(",",":")) if isinstance(v,(list,dict)) else v)' "$SANTA_CHECKOUT/config/installer.json" "$1"; }
+export SANTA_DEPLOYMENT_PROFILE
+SANTA_NODE_ARCH=arm64
+node_hash_key=node.sha256
+memory_key=minimumMemoryGiB
+if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
+ SANTA_NODE_ARCH=x64
+ node_hash_key=brevRtx.nodeSha256
+ memory_key=brevRtx.minimumMemoryGiB
+fi
 SANTA_NODE_VERSION="$(pin node.version)"
 SANTA_NATIVE_REF="$(pin native.commit)"
 SANTA_DATA_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/santa-claw"
 SANTA_STATE_BASE="${XDG_STATE_HOME:-$HOME/.local/state}/santa-claw"
-SANTA_NODE_ROOT="$SANTA_DATA_BASE/toolchains/node-v$SANTA_NODE_VERSION-linux-arm64"
+SANTA_NODE_ROOT="$SANTA_DATA_BASE/toolchains/node-v$SANTA_NODE_VERSION-linux-$SANTA_NODE_ARCH"
 export PATH="$SANTA_NODE_ROOT/bin:$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
 if [ -n "$SANTA_INSTANCE" ]; then
  SANTA_DATA_BASE="$SANTA_DATA_BASE/instances/$SANTA_INSTANCE"
@@ -85,23 +97,24 @@ if [ -n "$SANTA_INSTANCE" ]; then
 fi
 SANTA_CONTEXT="$(python3 -c 'import json,sys; a=json.load(open(sys.argv[1]))["serveArguments"]; print(a[a.index("--max-model-len")+1])' "$SANTA_CHECKOUT/config/installer.json")"
 print_access_links(){
- local dashboard_url dashboard_port
+ local dashboard_url dashboard_port host_hint=YOUR_SPARK
+ if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then host_hint=YOUR_BREV_VM; fi
  printf '\nSanta Claw Village: http://127.0.0.1:%s/santa/\n' "$PORT"
  dashboard_url="$(nemoclaw "$SANTA_NAME" dashboard-url --quiet 2>/dev/null)" || dashboard_url=''
  if [[ "$dashboard_url" =~ ^http://(127\.0\.0\.1|localhost):([0-9]{1,5})(/[^[:space:]]*)?$ ]]; then
   dashboard_port="${BASH_REMATCH[2]}"
   printf 'OpenClaw Dashboard: %s\n' "$dashboard_url"
-  printf '\nOn your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$PORT" "$PORT" "$dashboard_port" "$dashboard_port" "$(id -un)"
+  printf '\nOn your laptop, open a terminal outside the VM SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s -L %s:127.0.0.1:%s %s@%s\n' "$PORT" "$PORT" "$dashboard_port" "$dashboard_port" "$(id -un)" "$host_hint"
   printf 'Then open the same two links on your laptop. Keep the dashboard link private.\n'
  else
   printf 'OpenClaw Dashboard: run nemoclaw %s dashboard-url --quiet to get your private link.\n' "$SANTA_NAME"
-  printf 'On your laptop, open a terminal outside the Spark SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s %s@YOUR_SPARK\n' "$PORT" "$PORT" "$(id -un)"
+  printf 'On your laptop, open a terminal outside the VM SSH session and run:\n  ssh -o ExitOnForwardFailure=yes -N -L %s:127.0.0.1:%s %s@%s\n' "$PORT" "$PORT" "$(id -un)" "$host_hint"
  fi
 }
 if [ "$SANTA_MODE" = plan ]; then
  if [ "$SANTA_AUTO_PORTS" = 1 ]; then echo "New install port policy: available alternatives."; else echo "New install port policy: original defaults."; fi
  echo "Santa Claw installation plan: $SANTA_CHECKOUT"
- echo "1. Check Linux ARM64 GB10, driver, memory, disk, Docker and existing services."
+ echo "1. Check $SANTA_DEPLOYMENT_PROFILE hardware, driver, memory, disk, Docker and existing services."
  echo "2. Prepare missing Ubuntu utilities; install verified Node $SANTA_NODE_VERSION in the user's toolchain directory."
  if [ "$SANTA_REUSE" = 1 ]; then
   echo "3. Use the existing $SANTA_NAME sandbox and its configured local model."
@@ -123,18 +136,26 @@ if [ "$SANTA_MODE" = plan ]; then
  echo 'No changes made.'
  exit 0
 fi
-[ "$(uname -s)" = Linux ] && [ "$(uname -m)" = aarch64 ] || fail 'This installer targets Linux ARM64 on GB10.'
-SANTA_GPU="$(nvidia-smi --query-gpu=name,compute_cap --format=csv,noheader 2>/dev/null || true)"
-[[ "$SANTA_GPU" == *GB10* && "$SANTA_GPU" == *12.1* ]] || fail 'A working GB10 driver (compute capability 12.1) is required. No driver changes were made.'
-python3 - "$(pin minimumMemoryGiB)" "$(pin minimumDiskGiB)" "$SANTA_CHECKOUT" "$SANTA_REUSE" <<'PY'
+[ "$(uname -s)" = Linux ] || fail 'The installer requires Linux.'
+SANTA_GPU="$(nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader,nounits 2>/dev/null || true)"
+if [ "$SANTA_DEPLOYMENT_PROFILE" = brev-rtx6000 ]; then
+ [ "$(uname -m)" = x86_64 ] || fail 'The Brev RTX installer requires Linux x86-64.'
+ [[ "$SANTA_GPU" != *$'\n'* ]] &&
+  awk -F, '$1 ~ /RTX PRO 6000.*Blackwell/ && $2 + 0 == 12 && $3 + 0 >= 92160 {ok=1} END {exit !ok}' <<< "$SANTA_GPU" ||
+  fail 'Select a VM with one RTX PRO 6000 Blackwell and at least 90 GiB visible VRAM.'
+else
+ [ "$(uname -m)" = aarch64 ] || fail 'Use --brev on an RTX PRO 6000 Brev VM.'
+ [[ "$SANTA_GPU" == *GB10* && "$SANTA_GPU" == *12.1* ]] || fail 'A working GB10 driver (compute capability 12.1) is required.'
+fi
+python3 - "$(pin "$memory_key")" "$(pin minimumDiskGiB)" "$SANTA_CHECKOUT" "$SANTA_REUSE" <<'PY'
 import sys,shutil
 m=int(next(l.split()[1] for l in open('/proc/meminfo') if l.startswith('MemTotal:')))*1024
 if sys.argv[4]!='1':
-    if m<int(sys.argv[1])*2**30:raise SystemExit('This pinned 128 GB-class profile needs at least '+sys.argv[1]+' GiB detected memory. Use a separately qualified smaller profile.')
+    if m<int(sys.argv[1])*2**30:raise SystemExit('This deployment profile needs at least '+sys.argv[1]+' GiB detected memory. Use a separately qualified smaller profile.')
     if shutil.disk_usage(sys.argv[3]).free<int(sys.argv[2])*2**30:raise SystemExit('At least '+sys.argv[2]+' GiB free space is required for this installation.')
 PY
 if [ "$SANTA_MODE" = check ]; then
- echo "GB10 host detected: $SANTA_GPU"
+ echo "GPU host detected: $SANTA_GPU"
  command -v docker >/dev/null && docker info --format '{{.Architecture}}' || fail 'Docker is unavailable to this user.'
  command -v node >/dev/null || fail 'Node is not installed yet; run bash install.sh.'
  export SANTA_SANDBOX="$SANTA_NAME"
@@ -324,11 +345,11 @@ if ss -H -ltn "sport = :$PORT" | grep -q .; then
 fi
 if [ ! -x "$SANTA_NODE_ROOT/bin/node" ]; then
  SANTA_TMP="$(mktemp -d "$SANTA_DATA_BASE/toolchains/.node-download.XXXXXX")"
- SANTA_ARCHIVE="node-v$SANTA_NODE_VERSION-linux-arm64.tar.xz"
+ SANTA_ARCHIVE="node-v$SANTA_NODE_VERSION-linux-$SANTA_NODE_ARCH.tar.xz"
  curl --fail --location --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 900 --retry 3 "https://nodejs.org/dist/v$SANTA_NODE_VERSION/$SANTA_ARCHIVE" -o "$SANTA_TMP/$SANTA_ARCHIVE"
- echo "$(pin node.sha256)  $SANTA_TMP/$SANTA_ARCHIVE" | sha256sum --check --status || fail 'Node download checksum mismatch.'
+ echo "$(pin "$node_hash_key")  $SANTA_TMP/$SANTA_ARCHIVE" | sha256sum --check --status || fail 'Node download checksum mismatch.'
  tar -xJf "$SANTA_TMP/$SANTA_ARCHIVE" -C "$SANTA_TMP"
- mv "$SANTA_TMP/node-v$SANTA_NODE_VERSION-linux-arm64" "$SANTA_NODE_ROOT"
+ mv "$SANTA_TMP/node-v$SANTA_NODE_VERSION-linux-$SANTA_NODE_ARCH" "$SANTA_NODE_ROOT"
  rm -rf -- "$SANTA_TMP"; SANTA_TMP=''
 fi
 [ "$(node --version)" = "v$SANTA_NODE_VERSION" ] || fail 'The installer-owned Node toolchain does not match the lock. Inspect it before retrying.'

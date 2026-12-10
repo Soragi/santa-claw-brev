@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';import {execFile,execFileSync} from 'node:child_process';import {promisify} from 'node:util';import os from 'node:os';import path from 'node:path';import {fileURLToPath} from 'node:url';
 const exec=promisify(execFile),root=path.dirname(path.dirname(fileURLToPath(import.meta.url))),name=process.env.SANTA_SANDBOX;
-if(process.platform!=='linux'||process.arch!=='arm64')throw Error('Install this user service on the DGX Spark.');if(!/^[a-z][a-z0-9-]{1,40}$/.test(name||''))throw Error('Export SANTA_SANDBOX before installation.');
+const brevRtx=process.env.SANTA_DEPLOYMENT_PROFILE==='brev-rtx6000';
+if(process.platform!=='linux'||process.arch!==(brevRtx?'x64':'arm64'))throw Error('Use the installer profile matching this GPU host.');if(!/^[a-z][a-z0-9-]{1,40}$/.test(name||''))throw Error('Export SANTA_SANDBOX before installation.');
 await exec(process.execPath,[path.join(root,'deploy/check-gb10.mjs'),'--stage','runtime'],{env:process.env,timeout:90000});
 const service=process.env.SANTA_GB10_SERVICE||'santa-claw-gb10';
 if(!/^santa-claw-gb10(?:-[a-z][a-z0-9-]{1,18})?$/.test(service))throw Error('Invalid GB10 service name');
 const serviceFile=service+'.service',dir=path.join(os.homedir(),'.config',service),units=path.join(os.homedir(),'.config/systemd/user');await mkdir(dir,{recursive:true,mode:0o700});await mkdir(units,{recursive:true});
 if(!/^\d+$/.test(process.env.PORT||'4310')||Number(process.env.PORT||4310)<1024||Number(process.env.PORT||4310)>65535)throw Error('Invalid workshop port');
-const settings=['SANTA_GB10_SERVICE='+service,'SANTA_SANDBOX='+name,'SANTA_ALLOW_CLOUD_INFERENCE=0','SANTA_NETWORK_GUARD=1','PORT='+(process.env.PORT||'4310')];for(const k of ['SANTA_DATA','SANTA_PUBLIC_ORIGIN','SANTA_SSH_HOST','SANTA_LOCAL_MODEL','NEMOCLAW_VLLM_PORT','NEMOCLAW_GATEWAY_PORT','SANTA_OPENSHELL_GATEWAY'])if(process.env[k]){if(/[\r\n\0]/.test(process.env[k]))throw Error('Invalid service setting');settings.push(k+'='+JSON.stringify(process.env[k]));}
+const settings=['SANTA_GB10_SERVICE='+service,'SANTA_SANDBOX='+name,'SANTA_ALLOW_CLOUD_INFERENCE=0','SANTA_NETWORK_GUARD=1','PORT='+(process.env.PORT||'4310')];for(const k of ['SANTA_DEPLOYMENT_PROFILE','SANTA_DATA','SANTA_PUBLIC_ORIGIN','SANTA_SSH_HOST','SANTA_LOCAL_MODEL','NEMOCLAW_VLLM_PORT','NEMOCLAW_GATEWAY_PORT','SANTA_OPENSHELL_GATEWAY'])if(process.env[k]){if(/[\r\n\0]/.test(process.env[k]))throw Error('Invalid service setting');settings.push(k+'='+JSON.stringify(process.env[k]));}
 const bootState=process.env.SANTA_GB10_BOOT_STATE;
 if(bootState){if(!path.isAbsolute(bootState)||/[\r\n\0]/.test(bootState)||!/^[a-z][a-z0-9-]{1,18}$/.test(name))throw Error('Invalid managed boot recovery settings');settings.push('SANTA_GB10_BOOT_STATE='+JSON.stringify(bootState));}
 await writeFile(path.join(dir,'workshop.env'),settings.join('\n')+'\n',{mode:0o600});
@@ -48,7 +49,7 @@ if(bootState){
  }finally{await rm(tmp,{recursive:true,force:true});}
 }
 const directory=v=>{if(/[\r\n\0]/.test(v)||/\s$/.test(v))throw Error('Invalid checkout path');return v.replaceAll('%','%%');};
-const unit='[Unit]\nDescription=Santa Claw local GB10 workshop\nAfter=network-online.target\nStartLimitIntervalSec=0\n\n[Service]\nType=simple\nWorkingDirectory='+directory(root)+'\nEnvironment=NODE_ENV=production\nEnvironmentFile=-/etc/nemoclaw/gateway-management.env\nEnvironmentFile=%h/.config/'+service+'/workshop.env\nExecStart='+start+'\nEnvironment=PATH='+quoted(servicePath)+'\nRestart=on-failure\nRestartSec=10\nUMask=0077\nNoNewPrivileges='+(dockerGroup?'false':'true')+'\n\n[Install]\nWantedBy=default.target\n';
+const unit='[Unit]\nDescription=Santa Claw local GPU workshop\nAfter=network-online.target\nStartLimitIntervalSec=0\n\n[Service]\nType=simple\nWorkingDirectory='+directory(root)+'\nEnvironment=NODE_ENV=production\nEnvironmentFile=-/etc/nemoclaw/gateway-management.env\nEnvironmentFile=%h/.config/'+service+'/workshop.env\nExecStart='+start+'\nEnvironment=PATH='+quoted(servicePath)+'\nRestart=on-failure\nRestartSec=10\nUMask=0077\nNoNewPrivileges='+(dockerGroup?'false':'true')+'\n\n[Install]\nWantedBy=default.target\n';
 await writeFile(path.join(units,serviceFile),unit,{mode:0o600});await exec('systemd-analyze',['--user','verify',path.join(units,serviceFile)]);await exec('systemctl',['--user','daemon-reload']);await exec('systemctl',['--user','enable','--now',serviceFile]);await exec('systemctl',['--user','is-active','--quiet',serviceFile]);
 const deadline=Date.now()+90000;
 let healthy=false;
@@ -56,7 +57,7 @@ while(Date.now()<deadline){
  try{
   const response=await fetch('http://127.0.0.1:'+(process.env.PORT||'4310')+'/santa/api/health',{redirect:'error',signal:AbortSignal.timeout(1000)});
   const status=await response.json();
-  if(response.ok&&status.ok&&status.target==='dgx-spark-gb10'&&status.localOnly===true){healthy=true;break;}
+  if(response.ok&&status.ok&&status.target===(brevRtx?'brev-rtx6000':'dgx-spark-gb10')&&status.localOnly===true){healthy=true;break;}
  }catch{}
  await new Promise(resolve=>setTimeout(resolve,500));
 }

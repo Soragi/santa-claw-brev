@@ -88,6 +88,18 @@ printf '200'
   assert.match(installed.calls, /--quantization modelopt .*--attention-backend flashinfer --moe-backend marlin/);
   assert.doesNotMatch(installed.calls, /(^|\n)pull |run --rm/);
 
+  env.SANTA_DEPLOYMENT_PROFILE = 'brev-rtx6000';
+  const brev = run(script);
+  assert.equal(brev.status, 0, brev.stderr);
+  assert.match(brev.calls, /--entrypoint vllm vllm\/vllm-openai@sha256:[a-f0-9]+ serve/);
+  assert.match(brev.calls, /--quantization modelopt_fp4 .*--block-size 128 .*--max-model-len 65536/);
+  assert.match(brev.calls, /VLLM_HAS_FLASHINFER_CUBIN=1/);
+  const brevPrefetch = run(script, '--prefetch');
+  assert.equal(brevPrefetch.status, 0, brevPrefetch.stderr);
+  assert.match(brevPrefetch.calls, /image inspect vllm\/vllm-openai@sha256:/);
+  assert.doesNotMatch(brevPrefetch.calls, /run -d/);
+  delete env.SANTA_DEPLOYMENT_PROFILE;
+
   env.MODEL_CONTAINER_MODE = 'legacy';
   const replacement = run(script);
   assert.equal(replacement.status, 0, replacement.stderr);

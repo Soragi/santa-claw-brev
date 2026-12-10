@@ -12,14 +12,15 @@ mode=${1:-start}
 model_spec=()
 while IFS= read -r value; do
  model_spec+=("$value")
-done < <(python3 - "$checkout/config/installer.json" <<'PY'
+done < <(python3 - "$checkout/config/installer.json" "${SANTA_DEPLOYMENT_PROFILE:-gb10}" <<'PY'
 import json, sys
 with open(sys.argv[1]) as source:
     config = json.load(source)
 model = config['managedModel']
-args = config['serveArguments']
+profile = config['brevRtx'] if sys.argv[2] == 'brev-rtx6000' else config
+args = profile['serveArguments']
 context = args[args.index('--max-model-len') + 1]
-print(model['repository'], model['revision'], model['image'], context, *args, sep='\n')
+print(model['repository'], model['revision'], profile['image'] if profile is not config else model['image'], context, *args, sep='\n')
 PY
 )
 repo=${model_spec[0]}
@@ -72,6 +73,21 @@ model_path="/root/.cache/huggingface/$snapshot"
 port=${NEMOCLAW_VLLM_PORT:-8000}
 [[ "$port" =~ ^[0-9]{4,5}$ ]] && (( 10#$port >= 1024 && 10#$port <= 65535 )) ||
  { echo 'Santa Claw: invalid vLLM host port.' >&2; exit 1; }
+runtime_args=(
+ --dtype auto --quantization modelopt --kv-cache-dtype fp8
+ --attention-backend flashinfer --moe-backend marlin --load-format fastsafetensors
+ --enable-chunked-prefill --async-scheduling --enable-prefix-caching
+ --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3
+)
+docker_env=(-e HF_HUB_OFFLINE=1)
+entrypoint=()
+launch_command=(/usr/local/bin/vllm serve)
+if [ "${SANTA_DEPLOYMENT_PROFILE:-gb10}" = brev-rtx6000 ]; then
+ runtime_args=()
+ docker_env+=(-e VLLM_HAS_FLASHINFER_CUBIN=1 -e VLLM_USE_RUST_FRONTEND=1)
+ entrypoint=(--entrypoint vllm)
+ launch_command=(serve)
+fi
 existing_id=''
 if existing_id=$(docker container inspect --format '{{.Id}}' "$name" 2>/dev/null); then
  existing=$(docker inspect --format '{{index .Config.Labels "io.santa-claw.gb10.model-revision"}} {{.Config.Image}}' "$existing_id")
@@ -86,7 +102,7 @@ if existing_id=$(docker container inspect --format '{{.Id}}' "$name" 2>/dev/null
   echo 'Replacing the installer-owned Qwen container with its corrected startup command.'
   docker rm -f "$existing_id" >/dev/null
   existing_id=''
- elif [ "$command" != /usr/local/bin/vllm ]; then
+ elif [ "$command" != "${launch_command[0]}" ]; then
   echo "Santa Claw: $name has an unexpected startup command. Its configuration was preserved." >&2
   exit 1
  fi
@@ -109,13 +125,9 @@ else
  docker run -d --init --pull=never --name "$name" --label "$owner_label=$revision" --restart unless-stopped \
   --gpus all --ipc=host --ulimit memlock=-1 --ulimit stack=67108864 \
   -p "127.0.0.1:$port:8000" -p "$bridge:$port:8000" \
-  -v "$cache:/root/.cache/huggingface:ro" -e HF_HUB_OFFLINE=1 "$image" \
-  /usr/local/bin/vllm serve "$model_path" --host 0.0.0.0 --port 8000 \
-  --served-model-name "$repo" "${model_spec[@]:4}" \
-  --dtype auto --quantization modelopt --kv-cache-dtype fp8 \
-  --attention-backend flashinfer --moe-backend marlin --load-format fastsafetensors \
-  --enable-chunked-prefill --async-scheduling --enable-prefix-caching \
-  --enable-auto-tool-choice --tool-call-parser qwen3_coder --reasoning-parser qwen3 >/dev/null
+  -v "$cache:/root/.cache/huggingface:ro" "${docker_env[@]}" ${entrypoint[@]+"${entrypoint[@]}"} "$image" \
+  "${launch_command[@]}" "$model_path" --host 0.0.0.0 --port 8000 \
+  --served-model-name "$repo" "${model_spec[@]:4}" ${runtime_args[@]+"${runtime_args[@]}"} >/dev/null
 fi
 echo "Waiting for $repo on vLLM. First startup can take several minutes."
 for ((attempt=0; attempt<180; attempt++)); do

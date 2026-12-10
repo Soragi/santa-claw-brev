@@ -4,11 +4,14 @@ const exec=promisify(execFile),root=path.dirname(path.dirname(fileURLToPath(impo
 const installLock=JSON.parse(await readFile(path.join(root,'config/installer.json'),'utf8'));
 const installerModel={...installLock.managedModel,servedName:installLock.managedModel.repository,maxModelLength:Number(installLock.serveArguments[installLock.serveArguments.indexOf('--max-model-len')+1])};
 export function versionAtLeast(actual,minimum){const a=String(actual).match(/\d+\.\d+\.\d+/)?.[0].split('.').map(Number),b=minimum.split('.').map(Number);if(!a)return false;for(let i=0;i<3;i++){if(a[i]!==b[i])return a[i]>b[i];}return true;}
-export function hostChecks(snapshot){return [
- {name:'Linux ARM64',passed:snapshot.platform==='linux'&&snapshot.arch==='arm64',detail:snapshot.platform+' / '+snapshot.arch},
- {name:'NVIDIA GB10',passed:/\bGB10\b/.test(snapshot.gpu)&&/12\.1/.test(snapshot.gpu),detail:snapshot.gpu||'No GB10 found'},
+const isBrevRtx=()=>process.env.SANTA_DEPLOYMENT_PROFILE==='brev-rtx6000';
+export function hostChecks(snapshot, brevRtx=isBrevRtx()){return [
+ {name:brevRtx?'Linux x86-64':'Linux ARM64',passed:snapshot.platform==='linux'&&snapshot.arch===(brevRtx?'x64':'arm64'),detail:snapshot.platform+' / '+snapshot.arch},
+ {name:brevRtx?'NVIDIA RTX PRO 6000 Blackwell':'NVIDIA GB10',passed:brevRtx
+  ? /^.*RTX PRO 6000.*Blackwell[^,]*,\s*12\.0,\s*\d+$/.test(snapshot.gpu||'')&&Number(snapshot.gpu.split(',').at(-1))>=92160
+  : /\bGB10\b/.test(snapshot.gpu)&&/12\.1/.test(snapshot.gpu),detail:snapshot.gpu||'Required GPU not found'},
  {name:'Node.js 22.19+',passed:versionAtLeast(snapshot.node,'22.19.0'),detail:snapshot.node},
- {name:'Docker access',passed:snapshot.docker===true,detail:snapshot.docker?'Available':'Install/configure Docker using the NVIDIA Spark prerequisites'}];}
+ {name:'Docker access',passed:snapshot.docker===true,detail:snapshot.docker?'Available':'Install or configure Docker for this host'}];}
 export function profileDrift(model,reference=model?.id===installerModel.repository?installerModel:profile.model){if(!model)return [];const out=[];if(![reference.servedName,reference.repository].includes(model.id))out.push('Served model '+model.id+' differs from the reference profile ('+reference.servedName+'). Validate tool calling and output budgets for it.');const length=model.max_model_len;if(length&&length!==reference.maxModelLength)out.push('Served context '+length+' differs from the reference '+reference.maxModelLength+'. Larger contexts reduce KV-cache headroom; re-check memory and the documented budgets.');return out;}
 async function capture(command,args,timeout=15000){try{return (await exec(command,args,{timeout,maxBuffer:1000000})).stdout.trim();}catch{return null;}}
 async function request(url,body){const response=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(body?60000:5000)});if(!response.ok)throw Error('HTTP '+response.status);const chunks=[];let n=0;for await(const part of response.body){n+=part.length;if(n>1000000)throw Error('Response too large');chunks.push(part);}return JSON.parse(Buffer.concat(chunks).toString('utf8'));}
@@ -22,7 +25,7 @@ export async function checkWorkshopToolCall(nativeCall){
  if(reply.name!=='assess_reply'||reply.arguments?.decision!=='approve')throw Error('The structured tool call was missing or had incorrect arguments.');
 }
 export async function checkGb10({stage='runtime',smoke=false}={}){
- const snapshot={platform:os.platform(),arch:os.arch(),node:process.versions.node,gpu:await capture('nvidia-smi',['--query-gpu=name,compute_cap','--format=csv,noheader']),docker:!!await capture('docker',['info','--format','{{.Architecture}}'])},checks=hostChecks(snapshot);snapshot.totalMemoryGiB=Math.round(os.totalmem()/2**30);const warnings=[];if(snapshot.totalMemoryGiB<100)warnings.push('Smaller-memory Spark: choose a qualified serving profile and validate memory headroom; this reference targets 128 GB-class hardware and does not guarantee model fit.');
+ const snapshot={platform:os.platform(),arch:os.arch(),node:process.versions.node,gpu:await capture('nvidia-smi',['--query-gpu=name,compute_cap,memory.total','--format=csv,noheader,nounits']),docker:!!await capture('docker',['info','--format','{{.Architecture}}'])},checks=hostChecks(snapshot);snapshot.totalMemoryGiB=Math.round(os.totalmem()/2**30);const warnings=[];if(!isBrevRtx()&&snapshot.totalMemoryGiB<100)warnings.push('Smaller-memory Spark: choose a qualified serving profile and validate memory headroom; this reference targets 128 GB-class hardware and does not guarantee model fit.');
  let inventory=null,route=null,model=null;
  if(stage!=='host'){
  const cli=await capture('nemoclaw',['--version']);checks.push({name:'NemoClaw 0.0.137+ native CLI',passed:versionAtLeast(cli,'0.0.137'),detail:cli&&versionAtLeast(cli,'0.0.137')?cli:'Older/missing CLI. Requires JSON inventory, sandbox exec and inference set. Do not replace a shared runtime during active work.'});
@@ -54,6 +57,6 @@ export async function checkGb10({stage='runtime',smoke=false}={}){
   checks.push({name:'Live local structured tool call',passed:true,detail:(nativeCall?'The selected OpenShell local inference route':'The host local model')+' returned a structured function call.'});
  }catch{checks.push({name:'Live local structured tool call',passed:false,detail:'The model could not return the expected function through the selected inference route. Check native model access and the serving tool parser.'});}
  }
- return {target:profile.target,stage,passed:checks.every(c=>c.passed),snapshot,model:model?{id:model.id,maxModelLength:model.max_model_len||null}:null,checks,warnings,scope:'Read-only host/native/model probes; no package installation, weight download, sandbox mutation or certification of the full agent workflow.'};
+ return {target:isBrevRtx()?'brev-rtx6000':profile.target,stage,passed:checks.every(c=>c.passed),snapshot,model:model?{id:model.id,maxModelLength:model.max_model_len||null}:null,checks,warnings,scope:'Read-only host/native/model probes; no package installation, weight download, sandbox mutation or certification of the full agent workflow.'};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){const at=process.argv.indexOf('--stage'),stage=at>=0?process.argv[at+1]:'runtime';if(!['host','server','runtime'].includes(stage))throw Error('Use --stage host, server or runtime');try{const report=await checkGb10({stage,smoke:process.argv.includes('--smoke')});console.log(JSON.stringify(report,null,2));if(!report.passed)process.exitCode=1;}catch(error){console.error(error.message);process.exitCode=1;}}
