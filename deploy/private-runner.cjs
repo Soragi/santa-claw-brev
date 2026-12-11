@@ -11,7 +11,9 @@ process.stdin.on('end',()=>{try{const p=requestPayload=JSON.parse(input);let ans
  if(current.agents?.entries?.[p.agent])cp.execFileSync('openclaw',['agents','delete',p.agent,'--force','--json'],{timeout:30000,stdio:['ignore','pipe','pipe']});
  p.op='configure';
  }
- if(p.op==='configure'){
+ if(p.op==='reset-check-access'){
+ answer=resetWorkshop.checkAccess({required:p.required===true});
+ }else if(p.op==='configure'){
  const budget=inferenceBudget(JSON.parse(fs.readFileSync('/sandbox/.openclaw/openclaw.json','utf8')));const entries={},crew=p.agents||[];if(crew.length>16||crew.some(a=>!safeId(a.id)))throw Error('Invalid crew');
  const defaults=[{id:'santa-postmaster',name:'Post Office · MCP adapter',goal:'Choose one permitted Post Office MCP tool request per turn using the selected Claw context. Return JSON only.',personality:'Use exact observed IDs. Request human approval. Never approve or run native tools.',tools:{files:false,terminal:false,web:false},skills:[]},{id:'santa-drafter',name:'Santa · bounded code drafter',goal:'Return one small JSON source fragment requested by the application. Never execute, write files or fetch anything. The application saves validated checkpoints in the assigned worker workspace.',personality:'Return JSON only. Keep fragments compact and syntactically complete. Never use tools.',tools:{files:false,terminal:false,web:false},skills:[]},{id:'santa-manager',name:'Santa · Manager',goal:'Plan and coordinate tasks, select the right agents, review actual outputs and report results.',personality:'Be concise, practical and evidence based.',tools:{files:false,terminal:false,web:false},skills:[]},{id:'santa-reviewer',name:'Snow Inspector · Reviewer',goal:'Independently inspect actual work and identify defects and unsupported claims.',personality:'Be precise. Disclose untested requirements.',tools:{files:false,terminal:false,web:false},skills:[]}];
  // Worker and reviewer file access is scoped to their own workspace.

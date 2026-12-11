@@ -23,7 +23,7 @@ import{resolveGameReview}from'./game-review.mjs';
 import{withPreviewDiagnostics}from'./preview-errors.mjs';
 import previewPolicy from'../deploy/preview-policy.cjs';
 import{checkBrowser}from'./browser-check.mjs';
-import {InstallationReset} from './installation-reset.mjs';
+import {InstallationReset,assertResetAccess} from './installation-reset.mjs';
 import {registerChallenges} from './challenges/routes.mjs';
 import {PostOfficeClient,runPostOfficeAgent} from './challenges/mcp.mjs';
 import {stagedBuild,stagedCandidate} from './staged-build.mjs';
@@ -101,7 +101,13 @@ let factoryServer=null;let factoryListening=null;
 async function prepareFactoryConnector(){if(factoryListening)return factoryListening;factoryListening=(async()=>{const report=await factoryNative.prepare();if(!factoryServer?.listening){const listener=factoryMcp(hackathon).listen(4321,process.env.SANTA_MCP_BIND||factoryNative.address);await new Promise((ok,no)=>{listener.once('listening',ok);listener.once('error',no);});factoryServer=listener;}hackathon.connector=report;return report;})().catch(error=>{factoryNative.ready=false;hackathon.connector={ready:false,message:'Local MCP connector unavailable. Check the private bridge address and port 4321, then retry preflight.'};throw error;}).finally(()=>factoryListening=null);return factoryListening;}
 if(network.enabled&&hackathon.read())void prepareFactoryConnector().catch(()=>{});
 app.get('/santa/api/installation/reset',(_req,res)=>res.json(installationReset.status()));
-app.post('/santa/api/installation/reset',async(req,res)=>{const body=z.object({confirm:z.literal('RESET ALL')}).strict().parse(req.body);if(!(await connection()).ready)return res.status(409).json({error:'Connect the installation runtime before RESET ALL so native agent cleanup can be verified.'});res.status(202).json(installationReset.start(body.confirm));});
+app.post('/santa/api/installation/reset',async(req,res)=>{
+ const body=z.object({confirm:z.literal('RESET ALL')}).strict().parse(req.body);
+ if(!(await connection()).ready)return res.status(409).json({error:'Connect the installation runtime before RESET ALL so native agent cleanup can be verified.'});
+ if(installationReset.status().state==='running')return res.status(202).json(installationReset.status());
+ if(runtimeName()==='openclaw')await assertResetAccess(call);
+ res.status(202).json(installationReset.start(body.confirm));
+});
 app.get('/santa/api/health',(_req,res)=>res.json({ok:true,version:appVersion,mode:'private-installation',agentRuntime:runtimeName(),target:process.env.SANTA_DEPLOYMENT_PROFILE==='portable'?'portable':process.env.SANTA_DEPLOYMENT_PROFILE==='brev-rtx6000'?'brev-rtx6000':'dgx-spark-gb10',localOnly:localOnly()}));
 const readySnapshot=readinessCache(()=>readiness({db,network,version:appVersion,...(!localOnly()?{model:async()=>{throw Error('Use configured native inference route.');}}:{}),nativeModel:async()=>{const route=localOnly()?await assertNativeLocalRoute():await readSandboxRoute();if(!route||!network.state.ready)throw Error('Verified native model route required.');const models=await network.modelCatalog();if(!models.includes(route.model))throw Error('Native model catalog does not match the recorded local route.');return{model:route.model,via:'authenticated native route'};}}));
 app.get('/santa/api/ready',async(_req,res)=>{const report=await readySnapshot();res.status(report.ok?200:503).json(report);});

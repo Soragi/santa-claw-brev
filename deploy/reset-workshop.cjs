@@ -11,3 +11,27 @@ module.exports=function resetWorkshop(p,{fs=require('node:fs'),cp=require('node:
  for(const id of ['santa-manager','santa-reviewer','santa-drafter','santa-postmaster'])fs.rmSync(path.join(root,'workspace-'+id),{recursive:true,force:true});
  const after=JSON.parse(fs.readFileSync(file,'utf8'));if(Object.keys(after.agents?.entries||{}).some(id=>/^sc-[a-f0-9]{12}$/.test(id)))throw Error('Native custom agents remain after reset');return {removed:ids.size};
 };
+
+// Check the same local operator identity used by agents delete. Discard approvals
+// data and expose only a validated request ID for the owner to review.
+module.exports.checkAccess = function checkAccess({required = false} = {}, {
+ fs = require('node:fs'), cp = require('node:child_process'), root = '/sandbox/.openclaw',
+} = {}) {
+ const config = JSON.parse(fs.readFileSync(require('node:path').join(root, 'openclaw.json'), 'utf8'));
+ if (!required && !Object.keys(config.agents?.entries || {}).some(id => /^sc-[a-f0-9]{12}$/.test(id))) {
+  return {ready: true};
+ }
+ try {
+  cp.execFileSync('openclaw', ['gateway', 'call', 'exec.approvals.get', '--json'], {
+   timeout: 12000, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  return {ready: true};
+ } catch (error) {
+  const output = String(error.stderr) + '\n' + String(error.stdout);
+  if (!/scope upgrade pending approval|pairing required|missing scope: operator\.admin/i.test(output)) {
+   return {ready: false, reason: 'unverified'};
+  }
+  const requestId = output.match(/requestId:\s*([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\b/i)?.[1];
+  return {ready: false, reason: 'admin_pairing_required', ...(requestId ? {requestId} : {})};
+ }
+};

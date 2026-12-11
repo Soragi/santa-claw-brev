@@ -473,7 +473,11 @@ record service
 if [ "$SANTA_DEPLOYMENT_PROFILE" != brev-rtx6000 ]; then host_sudo loginctl enable-linger "$(id -un)"; fi
 npm run service:install
 # Readiness must succeed through an authenticated managed local route as well.
-node deploy/installer-verify.mjs
+if [ "$SANTA_DEPLOYMENT_PROFILE" = gb10 ]; then
+ node deploy/installer-verify.mjs --check-reset-access
+else
+ node deploy/installer-verify.mjs
+fi
 record completed
 echo 'Santa Claw is ready.'
 print_access_links

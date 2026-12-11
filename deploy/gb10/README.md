@@ -140,6 +140,23 @@ OpenClaw and the Village start automatically after a normal Spark reboot. Give Q
 
 ## Troubleshooting
 
+### RESET ALL asks for OpenClaw approval
+
+A fresh OpenClaw installation can run agents with operator write access. Removing
+agents during RESET ALL requires administrator access for the sandbox CLI. Setup
+checks this and prints a request ID when approval is needed.
+
+1. Open the **OpenClaw dashboard** for this Spark and select **Settings →
+   Connections → Devices**.
+2. Under **Pending approval**, approve the matching request for the local CLI
+   device. This grants the CLI administrator access inside this sandbox.
+3. Back in the **Village**, select **Settings → RESET ALL**. If the previous
+   attempt already stopped, select **Retry RESET ALL**.
+
+If the setup request has expired, confirm RESET ALL in the Village to request
+approval again. The confirmation shows the new request ID before cleanup starts.
+
+
 ### A port is occupied or another OpenClaw deployment is already running
 
 If the standard installer reports an occupied port or detects an existing

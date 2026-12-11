@@ -2,6 +2,18 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,lstatSync,realpathSync,existsSync,chmodSync} from 'node:fs';
 import path from 'node:path';import {randomUUID} from 'node:crypto';
 const key='installation_reset';
+
+export async function assertResetAccess(call, {required = false} = {}) {
+ const result = await call({op: 'reset-check-access', required}, 20);
+ if (result.ready === true) return;
+ if (result.reason === 'admin_pairing_required') {
+  const id = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(result.requestId || '') ? result.requestId : null;
+  const request = id ? 'Approve request ' + id : 'Approve the pending local CLI device request';
+  throw Object.assign(Error(request + ' in the OpenClaw dashboard under Settings → Connections → Devices. This grants the sandbox CLI administrator access. Then retry RESET ALL.'), {status: 409});
+ }
+ throw Object.assign(Error('OpenClaw reset access could not be verified. Check the sandbox gateway and retry RESET ALL.'), {status: 503});
+}
+
 const tables=['workshop_network_tests','agent_announcement_messages','agent_announcements','challenge_agents','technical_work','camera_state','grinch_state','challenge_learning_reviews','challenge_learning_quiz','challenge_learning_samples','challenge_learning_deployments','approval_telegram_callbacks','approval_telegram_state','challenge_permission_trials','challenge_reviews','challenge_draft_truth','challenge_receipts','challenge_drafts','challenge_letters','challenge_events','challenge_attempts','challenge_sessions','agent_qualifications','chat_sessions','artifacts','events','missions','checks','projects','network_resumptions','network_requests','network_events'];
 export class InstallationReset{
  constructor({db,dataDir,guard,stopWork,revokeAccess,resetNative,resetNetwork,complete}){Object.assign(this,{db,dataDir,guard,stopWork,revokeAccess,resetNative,resetNetwork,complete});this.running=false;const value=this.read();if(value?.state==='running')this.save({...value,state:'failed',message:'The reset was interrupted. Retry RESET ALL to finish cleanup.'});}
