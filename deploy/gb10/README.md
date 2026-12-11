@@ -140,6 +140,26 @@ OpenClaw and the Village start automatically after a normal Spark reboot. Give Q
 
 ## Troubleshooting
 
+### Complete wipe
+
+Use the [complete wipe script](wipe-dedicated-spark.sh) on a dedicated Spark
+when you want a fresh checkout and an empty Santa-managed Qwen cache. It
+permanently deletes the Village, agents and challenge progress, the dedicated
+NemoClaw/OpenShell runtime, model files, and the local checkout. Export any
+Claws you want to keep first.
+
+From the Santa Claw checkout on the Spark, run:
+
+```bash
+cd "$HOME/santa-claw-brev"
+bash deploy/gb10/wipe-dedicated-spark.sh
+```
+
+Type the exact `WIPE <hostname>` confirmation shown. The script checks
+ownership and stops if it finds a shared gateway or another workshop.
+For a reinstall with the Qwen weights already downloaded, use the
+[cached reinstall procedure](#reset-for-a-clean-reinstall-with-the-model-cached).
+
 ### RESET ALL asks for OpenClaw approval
 
 A fresh OpenClaw installation can run agents with operator write access. Removing
