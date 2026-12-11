@@ -1,78 +1,33 @@
-# Managed Qwen and Santa Claw installation on a 128 GB GB10
+# Santa Claw installer options
 
-This installer targets a **128 GB-class GB10 running supported DGX OS/OEM Ubuntu**, with a working NVIDIA driver. It installs the application, pinned user tools, native NemoClaw/OpenShell, a managed local vLLM model, the isolated browser image and the background application service. Complete first boot and apply any supported driver or firmware updates before running it. See the [clean GB10 deployment README](../deploy/gb10/README.md) for the 128 GB setup, the operator-run model option, and the browser and agent tests.
+Start with the [DGX Spark quick start](../deploy/gb10/README.md) or the [Brev GPU quick start](brev-rtx-install.md). Run the commands below from the checkout on the machine that runs Santa Claw.
 
-## Download and install on the Spark
+| Command | When to use it |
+| --- | --- |
+| `bash install.sh` | Install the local model and workshop on a dedicated 128 GB Spark. |
+| `bash install.sh --brev` | Install the local model and workshop on an RTX PRO 6000 Brev VM. |
+| `bash install.sh --plan` | Preview the Spark installation. Add `--brev` to preview the Brev installation. |
+| `bash install.sh --prefetch-model` | Download the pinned model and image before setup. Add `--brev` for the Brev GPU image. |
+| `bash install.sh --check --sandbox santa-claw-gb10` | Check an existing Spark installation and its model route. Add `--brev` on Brev. |
+| `bash install.sh --reuse-existing --sandbox NAME` | Use a compatible local sandbox you already operate on Spark. Replace `NAME` with its exact name from `nemoclaw list`. |
 
-Run these commands in a Spark terminal as your regular account. Authenticate to GitHub normally first if the repository is private. Keep the checkout in its permanent directory after installation.
+Use `--yes` to accept the installer’s software and model download prompt in unattended setup. System prerequisites may still require sudo. Rerun the same command from the same checkout to resume a failed install or verify one that is already running. For changes to an installed Village, use [the update procedure](operations-and-organizers.md#updates).
 
-```bash
-git clone https://github.com/Soragi/santa-claw-brev.git
-cd santa-claw-brev
-bash install.sh --plan
-bash install.sh
-```
+## Model, services, and data
 
-No Node installation is needed before starting. Python 3, a regular login with a systemd user session, internet access and sudo access for missing system prerequisites are needed. The installer asks once before downloading/installing software; standard sudo password prompts can still appear. `--yes` accepts the software and model downloads for unattended setup. It does not accept a hardware mismatch or replace an existing workshop.
+The installer sets up pinned Node.js, NemoClaw, OpenShell, and a local vLLM server with Qwen 3.6 NVFP4 at 64K. It checks sandbox execution, model tool calls, image inference, and application readiness before reporting success. See [the installer pins](../config/installer.json).
 
-Inspect an existing installation without writing to it:
+The service starts from the original checkout. Workshop data defaults to `~/.local/share/santa-claw/data` and setup state to `~/.local/state/santa-claw`. Both honor their XDG base-directory settings. Keep the checkout and saved data in place when servicing an existing installation. For a workshop, allow time for the first downloads before attendees arrive.
 
-```bash
-bash install.sh --check --sandbox santa-claw-gb10
-```
+## Remove or reinstall
 
-`--plan` prints the steps. `--check` runs read-only host, native local-route and model tool-call checks; it fails when prerequisites are not installed yet. A first run can download tens of gigabytes. At least 100 GiB of free checkout storage is required. No fixed installation-time promise is made.
+Use the [complete wipe](../deploy/gb10/README.md#complete-wipe) to start with a fresh checkout and empty Santa-managed model cache, or the [cached reinstall](../deploy/gb10/README.md#reset-for-a-clean-reinstall-with-the-model-cached) to keep the model files.
 
-## What is pinned
-
-See `config/installer.json` for the exact identities:
-
-- Node 22.23.3 ARM64 archive, verified against its SHA-256.
-- NemoClaw 0.0.137 source commit `f00fb1dafe2113940b89bcd82f0561adf2696a7b` and its OpenShell dependency.
-- Qwen 3.6 NVFP4 model revision and immutable ARM64 vLLM image.
-- Context limited to 64K, one concurrent sequence and 0.4 memory utilization.
-- Application dependencies through the committed npm lockfile and the pinned browser image.
-
-The default model is `nvidia/Qwen3.6-35B-A3B-NVFP4`, pinned at revision `491c2f1ea524c639598bf8fa787a93fed5a6fbce` with a 65,536-token context limit. The [manual vLLM recipe](vllm-setup.md) is a separate deployment path. Docker and platform utilities come from the supported OS repositories; their package versions remain under platform maintenance rather than this application's lock.
-
-Santa Claw provisions the pinned vLLM container. NemoClaw attaches OpenClaw to that local server and controls the native gateway lifecycle. Santa remains a user service on the host, where its native terminal, Docker integration and private MCP bridge work without nested Docker or mounting the host Docker socket into an application container.
-
-## Existing installations and resuming
-
-Fresh installation stops when an unowned NemoClaw/OpenShell installation or Santa service is found. It never stops/replaces an occupied model port or an existing application. Docker GPU-runtime reconfiguration is refused while containers are running.
-
-To explicitly use an already qualified local sandbox:
+To remove only the Village and its data from the default Spark deployment, run:
 
 ```bash
-bash install.sh --reuse-existing --sandbox your-sandbox
+bash deploy/gb10/cleanup.sh --dry-run
+bash deploy/gb10/cleanup.sh
 ```
 
-This skips native installation/upgrades and validates that exact sandbox. It still refuses to overwrite an existing unowned Santa application service. For an already running workshop, use `--check`; do not use this bootstrap as an update mechanism.
-
-Interrupted owned installation: rerun the same command from the same release path. A private receipt records its checkout, sandbox and last phase. Native onboarding uses resume rather than destructive fresh/recreate operations. The installer lock prevents concurrent runs. If the owned app is already running, rerunning verifies it without rebuilding or restarting it. A failed image probe never becomes a successful full-workshop qualification on rerun.
-
-Software notices and model terms must be accepted. Managed download failures, insufficient storage, unavailable permissions and unsupported hardware stop visibly; no cloud model fallback is selected.
-
-## Data, startup and credentials
-
-Application data defaults to `~/.local/share/santa-claw/data`; installation receipts use `~/.local/state/santa-claw/`. Both honor the XDG base directories. Keep the release checkout in place because the service uses it. The service is enabled for this user; lingering lets it continue after SSH logout and start at boot. It retries failed startup every ten seconds while the native gateway/model warms up, rather than exhausting a short restart limit before model loading finishes. Model/gateway lifecycle remains native-owned.
-
-The final checks require actual native command execution, a local structured model tool call, application readiness, and a synthetic image correctly recognized by the local VLM. Authenticated managed models use the verified local native inference route; keys are never copied into Santa configuration or exported agents.
-
-Open `http://127.0.0.1:4310/santa/` on the Spark. For a laptop browser, run this in a laptop terminal and keep the tunnel open:
-
-```bash
-ssh -N -L 4310:127.0.0.1:4310 your-user@your-spark
-```
-
-Then open the same address on the laptop. For camera access, loopback is a secure browser context. Other remote access needs the existing authenticated HTTPS proxy arrangement.
-
-Every new device starts with fresh Santa workshop data and generates its own native credentials. Configure a dedicated Telegram approval bot through the secure UI; never reuse one bot's polling connection across separate workshop machines. Exported agents can be imported separately. No private database, history, credentials or earlier customer runs are shipped.
-
-For events, run the installer before attendees arrive to warm the native image/model caches. This is an online installer with reusable caches, not a verified air-gapped installation bundle.
-
-## Validation
-
-The installer flow and refusal paths are regression tested. All three challenge workflows passed on a 128 GB Spark with the pinned Qwen 3.6 NVFP4 profile at 32K. See the [live challenge results](../deploy/gb10/README.md#live-challenge-validation). The live install used cached model files. A clean device with an empty cache still needs internet access for the first downloads.
-
-References: [NVIDIA Spark setup](https://build.nvidia.com/spark/nemoclaw/instructions), [managed local vLLM](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm), [Node release checksums](https://nodejs.org/dist/v22.23.3/SHASUMS256.txt).
+Type `DELETE` when prompted. This keeps the checkout, Qwen, and the native sandbox. Add `--purge-models` to remove the Santa-managed model containers and weights too. A retained sandbox will then need a model server before it can run.

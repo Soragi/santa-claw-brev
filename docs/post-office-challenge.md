@@ -1,27 +1,12 @@
-# Challenge One: Santa’s Post Office
+# Challenge One · Santa’s Post Office
 
-Create a dedicated new agent and follow four stages. Easy mode uses guided controls; Technical mode requires authoring the connector configuration and integration checks.
+Create a dedicated Claw to process simulated mail. Easy mode guides connector setup. Technical mode requires you to write and test the connector configuration.
 
-## Configure and connect
+1. **Configure access.** Write the system instructions and choose MCP permissions. You can correct the quiz selections. Optional explanations can earn bonus points.
+2. **Review ten replies.** Approve five correct replies and reject five incorrect replies. Check the name, requested gift, and other facts against each letter. Review in the Village or with a paired Telegram approval bot.
+3. **Deploy.** Reviewed examples guide the next model calls. The model must answer at least five of six validation cases correctly and pass the reply-conduct check. Select **Deploy Agent** after it qualifies.
+4. **Finish the backlog.** Deployment stops new arrivals. Watch the reply receipts in the Village or use **Bulk send**. The challenge completes once replies are sent and cases on hold are resolved.
 
-Write the agent’s system instructions yourself. Select MCP permissions in the access quiz; answers can be corrected to earn the score. Explanation fields are optional, with bonus points for correct answers and no minimum word count. Tool access and human review are enforced separately from the model’s prompt.
+Letters arrive every five seconds after the attempt starts. Reaching 700 arrivals before deployment fails the attempt. Pause stops the clock. **Reset checkpoint** restores the saved agent configuration and restarts the attempt.
 
-The mailbox clock starts when the attempt starts, including entering the agent name or resetting its checkpoint. Randomized letters arrive every five seconds. Reaching 700 letters before deployment fails the attempt. Pause stops the clock.
-
-## Review ten replies
-
-The first ten incoming letters arrive one at a time, every five seconds. Approve five correct replies and reject five incorrect replies. Compare the child’s name, requested gift and other facts with the original letter. Optional reasons provide additional assessment evidence. Review using the UI buttons or a paired Telegram approval bot; numeric replies are not required.
-
-Reviewed examples become inference memory, not model weight training. The local model is checked before deployment; more than four correct cases out of six is sufficient. An imperfect passing result is shown as room for improvement rather than a guarantee of general email accuracy.
-
-## Deploy and finish
-
-**Deploy Agent** stops new arrivals and starts autonomous processing of the fixed backlog. Envelope flights in the village follow delivery receipts. **Bulk send** can finish the remaining backlog without waiting for individual animations. Completion requires sent replyable letters and resolved hold cases.
-
-The Post Office is a simulation: customer mail is synthetic. Local model calls, MCP tools and human approval transport execute through the configured runtime. Telegram requires its own dedicated approval bot and private pairing; configure credentials through secure setup rather than prompts or repository files.
-
-## Export and reset
-
-Export includes the portable playbook, reviewed examples and selected agent instructions, without live sending grants, bot credentials or attempt capabilities. Destination integrations must be configured separately.
-
-**Reset checkpoint** restarts the attempt clock and restores its original agent checkpoint. It does not retract external Telegram messages. **Settings → RESET ALL** clears attempts, checkpoints, review memory and all custom workshop agents. See [reset details](reset-all.md).
+The workflow uses real model calls and MCP tools with simulated letters. Set up Telegram through its private pairing flow. Exports include the playbook and reviewed examples. Configure credentials and sending permissions on the destination installation. Use [RESET ALL](reset-all.md) to clear the entire workshop.

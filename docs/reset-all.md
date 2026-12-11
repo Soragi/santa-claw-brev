@@ -1,15 +1,18 @@
-# RESET ALL — start a fresh Santa Claw workshop
+# Reset the Village
 
-Open **Settings** at the bottom of the left menu. Choose **RESET ALL**, read the deletion summary, then type `RESET ALL` exactly and confirm. The confirmation can be cancelled without changing workshop data.
+In the Village, open **Settings → RESET ALL**. Review the deletion summary, type `RESET ALL`, and confirm. Export anything you want to keep before starting.
 
-The reset stops queued and active application jobs and revokes challenge access before removing custom native agents. It clears custom designs, hidden/exported/deleted local project records, workshop chat sessions, job traces, saved outputs, checks, qualifications, challenge history, assessments, MCP quiz selections, checkpoint snapshots, approval callbacks and dedicated Post Office approval-bot pairing. Native custom Claws and their workspaces are removed from the reserved `sc-*` workshop namespace. Santa’s application-owned helper workspace files are cleared and the default coordinator profiles are reapplied. The village returns to its default scenery with only Santa as its visible agent and chat contact. New challenges start with the current rules.
+The reset stops workshop jobs, removes custom agents and their saved work, clears challenge attempts and checkpoints, and revokes workshop network approvals. The Village returns to Santa Claw only. The installed model, native runtime, and inference connection remain available.
 
-OpenShell pending proposals are rejected, approved proposals are revoked and external workshop URL permissions are removed. Local inference and policy transport rules remain available. Old network events and proposal history are excluded from the fresh UI, including after reconnecting.
+Before cleanup, the app saves a private database backup at `reset-backups/RESET_ID.sqlite` inside the workshop data directory. This is separate from challenge checkpoints. Store backups privately.
 
-The installed vLLM/Ollama model, NemoClaw/OpenShell services, provider credentials and native channel connection data are preserved. Native profiles outside the workshop namespace, external installations, downloaded exports and messages already sent outside this simulation are not erased. This is an installation workshop reset, not a device wipe or secure erasure of storage.
+## If the reset pauses
 
-Before cleanup, the app creates `data/reset-backups/RESET_ID.sqlite` under the private data directory (directory mode 0700, file mode 0600). That recovery copy is not an active checkpoint and cannot be restored through challenge reset. Protect backups as private data.
+- **OpenClaw approval required.** In **OpenClaw Dashboard → Settings → Connections → Devices**, approve the matching local CLI request for this sandbox. Return to the Village to retry. New resets check this access before cleanup starts.
+- **Cleanup already stopped.** Open Settings and use **Retry RESET ALL**. The app resumes the reset using its original backup. If OpenClaw reports that an agent is still running, allow its work to finish before retrying.
 
-Progress appears in Settings and survives page reconnection. The app blocks new workshop writes while resetting. If a native deletion, job cancellation or network-policy operation fails, the reset remains locked with its stopped phase and a retry control. Native cleanup is idempotent; retry resumes with the original private backup. A process interrupted mid-reset returns to this retry state rather than silently declaring completion. Pairing/agent database leases may require native operator maintenance before retrying. Avoid manually clearing the workshop database while cleanup is incomplete.
+Use the [complete wipe procedure](../deploy/gb10/README.md#complete-wipe) to remove a dedicated Spark installation and its model cache.
 
-The API uses `POST /santa/api/installation/reset` with `{"confirm":"RESET ALL"}` and returns 202 plus the reset job status. `GET` on the same path reports progress. It retains the installation’s loopback/Host, JSON content-type and same-origin protections. The model has no reset tool or approval authority.
+## API
+
+Send `POST /santa/api/installation/reset` with `{"confirm":"RESET ALL"}`. An accepted request returns HTTP 202. Use `GET` at the same path to check the phase and whether the Village is locked.

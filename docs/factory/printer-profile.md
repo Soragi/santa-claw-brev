@@ -1,6 +1,6 @@
 # Organizer printer qualification
 
-CAD development works without a printer profile. Print-qualified submission does not.
+Create and qualify a printer profile before accepting submissions for physical printing. Teams can build and export development designs without one.
 
 Create a private profile directory outside the repository. Set `SANTA_FACTORY_PROFILE` to its `event.json` before launching the app. Include `slicer-profile.ini` beside it. A profile declares:
 
@@ -22,6 +22,6 @@ The organizer's trusted slicer image is the hardware-specific adapter, not agent
 
 The host checks the receipt, limits, material mappings, output files and hashes. Keep `qualified: false` if any assignment, unsupported overhang, internal support, thin feature or printer setting is unresolved. The adapter is trusted organizer software; its receipt is not an independent physical certification.
 
-**No universal slicer adapter is enabled.** The event printer has not been selected. Supply and qualify an adapter for that exact printer before accepting submissions. A 3MF interchange file is intentionally labelled differently from the target-slicer project. STL contains no colors. No agent can change the profile or invoke physical printing.
+Qualify the adapter on the printer you will use. Use the target-slicer 3MF project to verify the material assignments. STL stores geometry only. Physical printer access remains with the operator.
 
 Pause the factory before release or scoring to freeze the reviewed revision. Use `python3 deploy/factory/operator.py --data /PRIVATE/DATA queue` to list submissions. `release --submission UUID --confirm 'PRINT HANDOFF'` records an operator handoff; it does not start a printer. The operator must check that the package and printer profile remain appropriate before printing. `score --engineering 25 --workflow 28 --design 22 --security 15` records the rubric for a qualifying submission.

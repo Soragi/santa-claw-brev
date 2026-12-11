@@ -1,6 +1,6 @@
-# Security policy — local GB10 deployment
+# Security policy
 
-Santa Claw’s primary target is a trusted private Linux ARM64 DGX Spark / GB10 workshop. Inference dispatch is local-only by default: cloud setup and cloud/unknown native routes are rejected. This is not an OS-level air-gap guarantee. Keep it on loopback or behind an authenticated reverse proxy. Set `SANTA_PUBLIC_ORIGIN` for a remote proxy. Do not deploy an unprotected public instance or mix untrusted attendees in one installation.
+Use one private Santa Claw installation per trust group. Keep the application on loopback or behind an authenticated reverse proxy. Set `SANTA_PUBLIC_ORIGIN` for a remote proxy. The managed Spark and Brev GPU deployments use local inference. The CPU Launchable uses the hosted provider selected during setup.
 
 ## Boundaries
 
@@ -13,13 +13,13 @@ Santa Claw’s primary target is a trusted private Linux ARM64 DGX Spark / GB10 
 - HTML previews: sandboxed iframe and opaque origin, inline scripts allowed, network/forms blocked. Downloads are attachments. Downloaded code runs with your local browser/process permissions; review it before running.
 - Export: fresh sandbox/agent guards, integrity verification and no event UI or credential bundle. SHA-256 checksums detect corruption, not a trusted publisher. Read exported scripts before executing them.
 
+## Post Office approvals
+
+Only the operator can record review decisions and select **Deploy Agent** for simulated mail. Reviewed examples are saved as inference context. The app enforces attempt permissions, source checks, duplicate protection, and the 700-letter limit. Exports omit live sending grants and tokens.
+
 ## Report an issue
 
-Do not put keys, tokens, reference knowledge or private workshop data in public issues. For a private repository, contact its owner through an existing private channel. If public vulnerability reporting is enabled later, use GitHub’s private vulnerability-reporting feature. The repository does not automatically enable that feature or promise a response SLA.
-
-Native NemoClaw, OpenShell, model-server and OS security remain dependencies; this repository is not an audit or certification of those upstream systems.
-
-- Post Office learning: owner-only binary review records and explicit Deploy Agent authorize autonomous **simulated** delivery after a real model check. Ten reviewed examples are prompt memory, not model weight training. Model tools cannot submit labels or deploy themselves. Source checks, duplicate protection, attempt capabilities, configuration fingerprints and the 700-arrival failure boundary remain enforced. Exports include reviewed examples but never the local sending grant or live tokens.
+Contact the repository maintainer privately about potential vulnerabilities. Include the affected version, environment, and observed behavior. Keep credentials, private workshop data, and unredacted logs out of public issues.
 
 ## Optional Bauble Factory
 

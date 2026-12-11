@@ -1,86 +1,45 @@
-# GB10 operations and existing installations
+# GB10 operator guide
 
-If the device is new, follow the [clean GB10 deployment README](../deploy/gb10/README.md). This page covers existing local models, sandbox compatibility, service maintenance and advanced recovery.
-
-## Native compatibility
-
-Use a supported Linux ARM64 GB10, Node.js 22.19+ and Docker. Santa Claw’s reference toolchain uses NemoClaw 0.0.137+ with JSON inventory, sandbox execution and native inference switching, and OpenShell 0.0.116+. Validate your exact version and local route before adopting an existing installation.
-
-For a gateway upgraded from an older installation, inspect its native provider-composition setting before onboarding:
-
-```bash
-openshell settings get -g nemoclaw --global
-```
-
-Native local inference in the pinned reference release requires `providers_v2_enabled=true`. After reviewing the gateway’s existing providers and backing up its state, its operator can enable this with:
-
-```bash
-openshell settings set -g nemoclaw --global --key providers_v2_enabled --value true --yes
-```
-
-Use the actual gateway name if it differs. This changes gateway-wide behavior; do it as an explicit migration step. If an interrupted onboarding reports a missing recorded local-provider attachment, follow the native CLI’s supported recreation procedure for that sandbox. A resumed session that skips an incomplete inference step is not evidence of a working route.
-
-When a system-installed legacy CLI coexists with a user-local upgrade, confirm resolution before running these commands:
-
-```bash
-export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
-command -v nemoclaw
-nemoclaw --version
-openshell --version
-```
-
-The service installer preserves the selected native tool directories ahead of older system binaries, validates the generated systemd unit and waits for the app’s local HTTP health endpoint. A successful install message requires that endpoint to respond in local-only GB10 mode.
-
-An older `nemoclaw help` showing only `connect`, `status` and legacy setup commands cannot run this adapter. Back up and schedule its supported upgrade, or provision a separate qualified native environment. A successful `nvidia-smi` or `/v1/models` response does not fix that incompatibility.
+For a new Spark, follow the [Spark quick start](../deploy/gb10/README.md). Use this guide if you already run a local model or sandbox, or need to troubleshoot the installed service.
 
 ## Existing models and sandboxes
 
-Do not start another model when port 8000 is occupied. Verify its identity and tools, then set the actual served ID:
+For a second workshop on the same host, use the [side-by-side installer](../deploy/gb10/README.md#a-port-is-occupied-or-another-openclaw-deployment-is-already-running). It reuses your compatible runtime and model with a separate workshop sandbox. Use the same checkout and sandbox name to resume it.
+
+To attach Santa Claw to an existing, dedicated workshop sandbox, run `nemoclaw list` to find its name. Start the sandbox if it is stopped, then run this from the checkout with the actual name:
 
 ```bash
-export SANTA_LOCAL_MODEL=nvidia/Qwen3.6-35B-A3B-NVFP4
-export SANTA_SANDBOX=your-existing-local-sandbox
+bash install.sh --reuse-existing --manage-reboots --sandbox YOUR_SANDBOX
+```
+
+The existing native stack must support structured sandbox inventory, execution, and inference switching. Use NemoClaw 0.0.137+ and OpenShell 0.0.116+ as the reference. The sandbox must already have a compatible local model route. To qualify an operator-managed server, use the exact model ID it returns:
+
+```bash
+curl -fsS http://127.0.0.1:8000/v1/models
+export SANTA_LOCAL_MODEL=YOUR_SERVED_MODEL_ID
+export SANTA_SANDBOX=YOUR_SANDBOX
 npm run verify:gb10
 ```
 
-That model ID is an example of an existing server that uses the repository name; a new reference launch serves `santa-qwen` instead. Discovery must match the selected sandbox’s recorded model. The app reads the named sandbox’s provider/model; local-only mode requires a verified local route.
+The managed installer serves the repository model ID. The [manual vLLM example](vllm-setup.md) serves the alias `santa-qwen`. Keep the model endpoint private and manage its startup if the model server is yours.
 
-For a fresh sandbox, use `npm run onboard:gb10` with a fresh `SANTA_SANDBOX`. It invokes local-vLLM onboarding and refuses an existing name. Native setup may download sandbox images. Model installation/download is a separate explicit step, not something ordinary app startup does.
+## Repair host or gateway prerequisites
 
-Keep vLLM local. The packaged launcher binds `127.0.0.1`; a native managed profile may additionally use an authenticated private OpenShell bridge binding. An existing wildcard listener is not evidence of safe exposure. Inspect its authentication/firewall and ownership before any change, especially when another workshop uses it.
+- **Docker socket permission denied.** Run `sudo usermod -aG docker "$(id -un)"`, then sign out and back in. Docker group membership grants root-equivalent access. [Docker group setup](https://docs.docker.com/engine/install/linux-postinstall/)
+- **Container GPU access fails.** First check `nvidia-smi` on the Spark. The installer can configure Docker’s NVIDIA runtime on a fresh machine. If managing it yourself, run `sudo nvidia-ctk runtime configure --runtime=docker` and restart Docker during a maintenance window. [Container Toolkit verification](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/sample-workload.html)
+- **Unsafe npm directory.** Run `namei -l PATH` using the path in the error. For a real directory you own, remove group and world write access with `chmod go-w PATH`. [NemoClaw permission troubleshooting](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/reference/troubleshooting)
+- **An old CLI is found first.** Run `command -v nemoclaw` and `nemoclaw --version`. If you installed a user-local version, put it first with `export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"`.
+
+For a gateway upgraded from an older release, `openshell settings get -g nemoclaw --global` shows whether `providers_v2_enabled` is set. The pinned native profile uses it. Review existing providers and back up gateway state before enabling it with `openshell settings set -g nemoclaw --global --key providers_v2_enabled --value true --yes`. Substitute the correct gateway name. This affects all sandboxes on that gateway.
 
 ## Service and data
 
-`npm start` runs the full GB10 preflight, chooses the configured registered sandbox, then launches the loopback app. `npm run service:install` verifies readiness and generates a user unit and owner-only non-secret configuration:
+| Item | Default installer path |
+| --- | --- |
+| User service | `santa-claw-gb10.service` |
+| Service settings | `~/.config/santa-claw-gb10/workshop.env` |
+| Workshop data | `~/.local/share/santa-claw/data` |
 
-- Unit: `~/.config/systemd/user/santa-claw-gb10.service`.
-- Environment: `~/.config/santa-claw-gb10/workshop.env`.
-- Data: `data/` inside the checkout unless `SANTA_DATA` chooses another private directory.
+A manual `npm start` uses the checkout’s `data/` directory unless you set `SANTA_DATA`. Keep the installed data path when [updating the service](operations-and-organizers.md#updates).
 
-The unit resolves your Node/native tool paths and does not assume an Ubuntu cloud username. The app service does not own the model server or native gateway. Plan OS login/lingering behavior separately if boot-time startup is required.
-
-After an update, with jobs/configuration idle:
-
-```bash
-git pull --ff-only
-npm ci --ignore-scripts
-npm run build
-npm run verify:gb10
-systemctl --user restart santa-claw-gb10
-```
-
-Keep the existing `SANTA_DATA` path. Back up SQLite using a consistent backup, or stop the app cleanly before copying its database and WAL files; never commit data/backups. Do not restart during a model switch or credential handoff.
-
-Readiness failures stop production startup. For development/UI inspection only, `node server/private-index.mjs` can run on an unqualified host; its native readiness must remain false and it is not an end-to-end qualification.
-
-## Local inference versus offline operation
-
-Local-only mode prevents app inference dispatch through cloud/unknown native routes and blocks NVIDIA cloud setup by default. It is an application route guard, not an OS firewall or proof that an arbitrary localhost proxy never forwards traffic. Keep native providers under trusted operator control.
-
-First installation needs access to package/model/image sources. Runtime web tools and Telegram require external access when deliberately enabled. Fully disconnected deployment also requires pre-staged assets, appropriate native network policy and separate validation. No cloud fallback is used to recover from an unavailable local model.
-
-## Advanced compatibility
-
-`SANTA_ALLOW_CLOUD_INFERENCE=1` explicitly enables the earlier cloud provider UI/API for compatibility or development. That setting does not pass the GB10 local-route qualification and is not the supported local deployment. Production `npm start` still runs the GB10/local-route preflight. Use a separate trusted development environment for a cloud demo; do not label its results as local GB10 evidence.
-
-Portable OpenClaw imports are separate from the primary GB10 installation and preserve destination policy. Exported packages contain agent configuration and character assets, not the destination model runtime or weights.
+Local deployment keeps model inference on the Spark. Initial setup still downloads software and model files. Web tools and Telegram need their own approved external access.

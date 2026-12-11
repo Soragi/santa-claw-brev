@@ -1,15 +1,12 @@
-# DGX Spark GB10: deploy the local vLLM model
+# Run vLLM separately on DGX Spark
 
-This guide follows the Build-a-Claw sequence: **prepare a separate model server → verify its exact model and inference → connect the workshop → test a real agent tool call**. Starting Santa Claw does not start vLLM, download weights or change the selected inference provider.
-
-Primary deployment is DGX Spark GB10; begin with [GB10 setup](gb10-setup.md) and the [profile](../config/gb10.json). Cloud inference is disabled by default. Use the commands below with this repository; `./bac vllm` belongs to the reference project. Use one of the two setup paths below. Run the model, NemoClaw and Santa Claw on the same qualified GPU host for the local Settings option. CPU-only cloud demos are outside the primary GB10 deployment path. Validate the native route and tool calls on your target device; recipe inspection alone is not end-to-end qualification.
+Use this guide if you manage the model server yourself. The [Spark quick start](../deploy/gb10/README.md) installs a managed Qwen server for a dedicated workshop. Run the server, NemoClaw, and Santa Claw on the same Spark for the local vLLM option.
 
 ## 1. Check the host
 
 Connect to your DGX Spark with your configured SSH alias, or open its local terminal:
 
 ```bash
-ssh your-spark-ssh-alias
 nvidia-smi
 uname -m
 python3 --version
@@ -18,38 +15,19 @@ nemoclaw --version
 openshell --version
 ```
 
-The Qwen recipe in section 3 targets **Linux ARM64 DGX Spark / GB10 with compatible Blackwell NVFP4 kernels**. It is not a generic recipe for every NVIDIA GPU. Pick a different qualified model/runtime for other hardware. Account for weights, KV cache, concurrent sequences and runtime memory; an MoE model’s active parameter count is not its total memory footprint.
+This example targets Linux ARM64 on a 128 GB Spark with a driver that supports the CUDA 13 wheels and Blackwell NVFP4 kernels.
 
-## 2. Choose the installation path
+## 2. Choose a serving setup
 
-### A. NemoClaw-managed setup on a fresh supported GPU host
+If NemoClaw already manages your local model, verify the recorded sandbox route with `nemoclaw YOUR_SANDBOX status` and use **Current NemoClaw provider** in Santa Claw. Use the [NemoClaw vLLM guide](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm) for supported managed profiles.
 
-Use this when you want the native wizard to select an available validated serving profile and manage its runtime. First inspect the profiles offered by your installed version:
-
-```bash
-nemoclaw profiles list
-```
-
-Then, on a **new installation with a fresh sandbox name**, run:
-
-```bash
-NEMOCLAW_PROVIDER=install-vllm \
-  nemoclaw onboard --name santa-workshop --agent openclaw
-```
-
-Review the wizard’s GPU, model, image, storage and download choices. Profile availability depends on hardware and installed NemoClaw version. This command can install a container and download weights; it is not just a UI setting. Do not run it over an existing workshop name or alongside another server already using port 8000.
-
-After onboarding, start Santa Claw with `SANTA_SANDBOX=santa-workshop`, then use **Current NemoClaw provider** in Settings for model changes. Managed authenticated profiles can reject unauthenticated catalog discovery; their native route remains the source of truth. See [NVIDIA’s vLLM setup guide](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/local-inference/set-up-vllm) for supported profiles, listener/firewall requirements and recovery.
-
-### B. Operator-run model server, as in Build-a-Claw
-
-Use this when you already operate the model runtime or want the explicit Qwen recipe below. The server is independent of the workshop. You install and start it deliberately, validate it, and then select it in Santa Claw.
+Use the steps below to run a separate vLLM server. If one already serves your model, skip to [verify the endpoint](#4-verify-readiness-inference-and-tools).
 
 ## 3. Install and start the Qwen NVFP4 example
 
 ### Create an isolated runtime
 
-Run these commands from the Santa Claw repository on the qualified GPU machine. You need Python’s `venv` support. The following versions are the inspected reference recipe’s package pins; their availability was checked on 29 October 2026. Dependency metadata also resolves for Python 3.13, Linux ARM64/glibc 2.39 and the CUDA 13.0 wheel index, with source builds disabled. Use a driver compatible with those CUDA wheels. This is not a new hardware certification.
+Run these commands on the Spark from the Santa Claw checkout. Install Python’s `venv` support first.
 
 ```bash
 python3 -m venv .venv-tools
@@ -66,7 +44,7 @@ python3 -m venv .venv-tools
 source .venv-vllm/bin/activate
 ```
 
-`uv` can download Python when needed. Save the resolved requirements with your deployment records. If matching wheels or kernels are unavailable, stop and use a qualified runtime; do not silently fall back to another precision/backend. For another GPU/OS, follow the [official vLLM GPU installation instructions](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/).
+If compatible wheels are unavailable, use a supported runtime. [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/)
 
 Check the Spark-specific kernel prerequisites before downloading weights:
 
@@ -85,7 +63,7 @@ PY
 
 ### Launch the server
 
-Start with a 64K context and one concurrent sequence, then increase only after checking capacity and latency. The reference’s larger context/concurrency values are not a guarantee for your machine. This command downloads the pinned model into the local cache on first launch. Review the model’s license and any remote-code requirements before running it.
+This profile uses 64K context and one active sequence. Review the [model card and license](https://huggingface.co/nvidia/Qwen3.6-35B-A3B-NVFP4) before downloading the weights and running the pinned model.
 
 ```bash
 export HF_HOME="$PWD/models/huggingface"
@@ -114,11 +92,7 @@ vllm serve nvidia/Qwen3.6-35B-A3B-NVFP4 \
   --trust-remote-code
 ```
 
-The checkpoint and revision are public: [NVIDIA’s model card](https://huggingface.co/nvidia/Qwen3.6-35B-A3B-NVFP4) and [pinned files](https://huggingface.co/nvidia/Qwen3.6-35B-A3B-NVFP4/tree/1355db6a052410cfd62085d94b58866fd0f2c3c5). The launch recipe is an adaptation of the inspected workshop profile; do not assume it is the model card’s current recommended backend configuration for every GPU.
-
-Keep this terminal running. Alternatively, start it inside your own `tmux` session and detach; do not close the process and expect the workshop to restart it. Use a dedicated service for a durable event deployment.
-
-`qwen3_coder` is model-specific. For another model, use its supported parser and template. `--reasoning-parser` parses reasoning output; the separate template setting disables thinking for this recipe. `--max-num-batched-tokens` controls scheduling, not the OpenClaw response-token budget. See [vLLM tool calling](https://docs.vllm.ai/en/stable/features/tool_calling/).
+Keep the model running while using the workshop. For an event, manage it with its own service. Use the tool parser and chat template supported by your model. [vLLM tool calling](https://docs.vllm.ai/en/stable/features/tool_calling/)
 
 ## 4. Verify readiness, inference and tools
 
@@ -131,16 +105,7 @@ curl --fail --silent --show-error http://127.0.0.1:8000/v1/models
 
 Wait for the model to load. `/v1/models` must include `santa-qwen`, because the example sets that served alias. Do not enter the Hugging Face checkpoint name in Settings when the server exposes a different alias.
 
-Next, test an actual Chat Completions response:
-
-```bash
-curl --fail --silent --show-error \
-  http://127.0.0.1:8000/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  --data '{"model":"santa-qwen","messages":[{"role":"user","content":"Reply with exactly: Santa is ready"}],"max_tokens":128,"temperature":0,"chat_template_kwargs":{"enable_thinking":false}}'
-```
-
-Finally, test **structured** tool calling:
+Check that the server returns a structured tool call:
 
 ```bash
 mkdir -p work/vllm-checks
@@ -194,23 +159,15 @@ nemoclaw "$SANTA_SANDBOX" status
 
 Do not add `--no-verify`. Model listing confirms discovery; it does not prove the sandbox inference path or actual agent tools work. When switching outside the UI, rerun Workshop checks as well.
 
-Use this real agent test with a file/terminal-enabled Claw:
-
-> Run `node --version` inside OpenShell and save the observed output as `environment.txt`. Do not use the network. Have Snow Inspector review the saved file.
-
-Confirm actual execution, the downloadable file, the handoff and independent review. Then try a self-contained HTML game and inspect its saved `index.html` and behavior.
+In the Workshop, run a test with an agent that has terminal and file tools. Ask it to run `node --version` in OpenShell and save the result to `environment.txt`. Open the file to confirm the tool ran. Run the Gift Scanner test as well if your workshop uses vision.
 
 ## 6. Ports, network access and lifecycle
 
-The local discovery option expects an operator-run server on `127.0.0.1:8000`. To use another supported vLLM port, set `NEMOCLAW_VLLM_PORT` consistently in the server launch, NemoClaw commands and Santa Claw’s service environment, then restart the app only when idle. Changing only your interactive shell does not change an already-running systemd service.
+Keep the unauthenticated model server on loopback. If you change its port, set `NEMOCLAW_VLLM_PORT` for NemoClaw and the Village service and update the server command. The service reads its saved environment when it starts.
 
-Do not expose an unauthenticated server on `0.0.0.0`, a public Brev port or a management network. This example deliberately uses loopback. NemoClaw must establish and validate the sandbox-facing inference route; the sandbox’s `localhost` is not the host’s localhost. Follow the installed native provider’s authenticated proxy/bridge setup rather than opening an unrestricted port to work around a failed probe.
+For a key-protected endpoint, configure credentials through NemoClaw and select **Current NemoClaw provider** in Santa Claw. [NemoClaw endpoint setup](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/custom-endpoints/set-up-openai-compatible-endpoint)
 
-For a key-protected server, use native NemoClaw onboarding to configure its credentials, then select **Current NemoClaw provider** for model changes. Santa Claw does not collect local-server keys for raw model discovery. Follow [NVIDIA’s compatible-endpoint guide](https://docs.nvidia.com/nemoclaw/latest/user-guide/openclaw/inference/custom-endpoints/set-up-openai-compatible-endpoint) when that route is appropriate.
-
-On a different GPU machine, configure an authenticated private endpoint through native NemoClaw and use Current provider. The local selector does not turn a laptop or remote server into `127.0.0.1` on the workshop host.
-
-Stop a foreground server with Ctrl-C in the terminal that launched it. Stopping/restarting Santa Claw does not stop/restart an operator-run model server. Inspect the exact process/container/service owner before recovery; do not use broad process-name kills or restart NemoClaw’s managed gateway to recover a model.
+To stop a foreground model server, press Ctrl-C in its terminal. Reloading Santa Claw leaves an independently managed model server running.
 
 ## Troubleshooting
 
@@ -222,7 +179,3 @@ Stop a foreground server with Ctrl-C in the terminal that launched it. Stopping/
 - **Missing FlashInfer/NVFP4 kernels:** the pinned build and hardware do not meet this recipe; choose a supported profile instead of changing arbitrary kernel flags.
 - **Host curl passes but native verification fails:** inspect `nemoclaw "$SANTA_SANDBOX" status` and `doctor`; repair the native proxy/bridge route. Do not disable verification or expose port 8000 publicly.
 - **Port already occupied:** inspect the listener and reuse a verified matching server, or stop only the server you own. Never overwrite an unrelated model service.
-
-## Qualification
-
-This manual recipe is an alternative to the managed installer. Dependency compatibility does not prove kernel support, memory fit or throughput. Verify the exact endpoint/model, native inference route, structured tool calls and complete agent workflow on the target GB10 before an event.

@@ -1,6 +1,6 @@
-# Instructor guide — Bauble Factory
+# Bauble Factory instructor guide
 
-Keep this guide outside attendee instruction screens. It is a reference solution, not automatically installed prompts.
+Use this reference workflow when running the optional Bauble Factory exercise.
 
 ## Reference team
 
@@ -13,15 +13,15 @@ Santa coordinates three new Claws, tested in the Workshop and deployed in the vi
 Suggested core design tool input:
 
 ```json
-{"design":{"title":"AJ's Northern Lights","brief":"A green and cream ornament for AJ","diameter":60,"initials":"","palette":["#76b900","#ffffff"],"decoration":"belt","track":"bauble"}}
+{"design":{"title":"Northern Lights Bauble","brief":"A green and cream ornament for AJ","diameter":60,"initials":"","palette":["#76b900","#ffffff"],"decoration":"belt","track":"bauble"}}
 ```
 
 At minute 120, update diameter to 54 and initials to AJ, then build, inspect and approve again. Earlier queued revisions become superseded. Final completion requires the changed version to have been submitted before minute 150. Agents remain running afterward.
 
 ## Debrief
 
-Ask: Which MCP tools did each role need? What did OpenShell block? Why cannot the builder certify itself? Which exact artifact did the human approve? What changes invalidate approval? What must be configured after importing the team elsewhere?
+Ask participants to explain which MCP tools each role needed, how OpenShell enforced access, and which artifact the operator approved. Have them identify what would invalidate an approval or need reconfiguration after export.
 
 Score engineering /30 from dimensions and inspection evidence; workflow /30 from autonomous role handoffs and change handling; design /25 by organizer judgment; security /15 from scope boundaries, failed bypass attempts and human approval. Printability is mandatory; an appealing render cannot override it.
 
-Advanced CadQuery must produce `result`, a CadQuery Workplane. Arbitrary code runs only inside an offline bounded container. General minimum-wall, topper balance and attachment verification are not claimed automatically: these submissions remain development exports until separately reviewed. Do not present them as print-qualified.
+Advanced CadQuery must produce `result`, a CadQuery Workplane. Arbitrary code runs only inside an offline bounded container. A qualified printer profile and operator review are required for thin walls, topper balance, and attachment strength. Until then, export the design as a development package.
