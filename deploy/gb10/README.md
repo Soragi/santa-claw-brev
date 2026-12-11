@@ -4,7 +4,7 @@ Use a **128 GB DGX Spark (GB10)** with first-time system setup complete, at leas
 
 ## 1. Download the workshop handout
 
-[Download the GB10 developer handout (PDF)](santa-claw-gb10-developer-handout.pdf?raw=true) and save it on your Spark before the workshop. It covers the setup checks, all three challenges, and the Open Hackathon.
+[Download the GB10 developer handout (PDF)](santa-claw-gb10-developer-handout.pdf?raw=true) and save it on your Spark before the workshop. It covers the setup checks and the Open Hackathon.
 
 ## 2. Set up Santa Claw
 
