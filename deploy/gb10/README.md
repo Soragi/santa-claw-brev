@@ -2,7 +2,15 @@
 
 Use a **128 GB DGX Spark (GB10)** with first-time system setup complete, at least **100 GiB of free disk space**, and internet access. Sign in as a regular user with sudo access. The installer sets up NemoClaw, OpenShell, OpenClaw, and the Village. Qwen 3.6 runs on the Spark with a 64K context window and requires no Build API key.
 
-## 1. Download Santa Claw
+## 1. Download the workshop handout
+
+[Download the GB10 developer handout (PDF)](santa-claw-gb10-developer-handout.pdf?raw=true) and save it on your Spark before the workshop. It covers the setup checks, all three challenges, and the Open Hackathon.
+
+## 2. Set up Santa Claw
+
+If your workshop Spark already has Santa Claw installed, use the handout to check the running services, then go to [step 3](#3-open-the-village-and-openclaw).
+
+### Download
 
 Run these commands in a **Spark terminal**.
 
@@ -15,7 +23,7 @@ cd "$HOME" &&
   cd santa-claw-brev
 ```
 
-## 2. Install
+### Install
 
 Start the installer in the same terminal.
 

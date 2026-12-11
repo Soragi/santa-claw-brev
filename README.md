@@ -4,6 +4,8 @@ Build an AI agent, give it tools and skills, and deploy it in a 3D workshop. San
 
 ## Install
 
+Using a DGX Spark for the workshop? [Download the GB10 developer handout (PDF)](deploy/gb10/santa-claw-gb10-developer-handout.pdf) and keep it open on your Spark.
+
 | Where you want to run Santa Claw | What you need | Setup guide |
 | --- | --- | --- |
 | DGX Spark (GB10) | 128 GB Spark. Qwen runs on the device. | [Spark quick start](deploy/gb10/README.md) |
