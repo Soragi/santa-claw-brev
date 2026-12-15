@@ -64,6 +64,8 @@ The installer prints two URLs. **Santa Claw Village** is where you build and dep
 
 In the Village, design a Claw and save its Workshop configuration. Complete the OpenShell checks and [external access exercise](../../docs/openshell-village.md#workshop-gate-exercise). For a real test, give the Claw file access and ask it to calculate **23 × 17** and save the result. Check that the file contains **391**, then deploy the Claw.
 
+For an existing sandbox on a non-default NemoClaw gateway port, use the same `NEMOCLAW_GATEWAY_PORT` in the Village service settings. Set `SANTA_OPENSHELL_GATEWAY` as well if your gateway has a custom name.
+
 <details>
 <summary>Find the links or installer output later</summary>
 
