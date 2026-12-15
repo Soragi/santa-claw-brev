@@ -22,17 +22,32 @@ test('retry refreshes a missing NemoClaw registration immediately', async () => 
  try {
   const cli = path.join(dir, 'nemoclaw');
   const inventory = path.join(dir, 'inventory.json');
-  await writeFile(cli, '#!/bin/sh\ncat "$(dirname "$0")/inventory.json"\n', { mode: 0o700 });
+  const pendingId = '12345678-1234-1234-1234-123456789abc';
+  await writeFile(cli, [
+   '#!/bin/sh',
+   'if [ "$1" = list ]; then cat "$(dirname "$0")/inventory.json"; exit; fi',
+   'cat >/dev/null',
+   "printf '%s\\n' 'SANTA_FAILURE:" + JSON.stringify({
+    reason: 'workshop_config', stage: 'patch', cause: 'admin_pairing', requestId: pendingId
+   }) + "'",
+   'exit 1'
+  ].join('\n') + '\n', { mode: 0o700 });
   await writeFile(inventory, JSON.stringify({ sandboxes: [] }));
   process.env.PATH = dir + path.delimiter + env.PATH;
   process.env.SANTA_SANDBOX = 'spark-workshop';
-  const { connection } = await import('../server/private-runtime.mjs?runtime-check-test');
+  const { call, connection } = await import('../server/private-runtime.mjs?runtime-check-test');
   const missing = await connection();
   assert.equal(missing.ready, false);
   assert.match(missing.message, /does not list the configured sandbox spark-workshop/);
   await writeFile(inventory, JSON.stringify({ sandboxes: [{ name: 'spark-workshop' }] }));
   assert.equal((await connection()).ready, false);
   assert.equal((await connection({ refresh: true })).ready, true);
+  await assert.rejects(call({ op: 'configure', agents: [] }, 10), error=>{
+   assert.equal(error.status, 409);
+   assert.equal(error.code, 'admin_pairing_required');
+   assert.match(error.message, new RegExp(pendingId));
+   return true;
+  });
  } finally {
   for (const [key, value] of Object.entries(env)) {
    if (value === undefined) delete process.env[key];
